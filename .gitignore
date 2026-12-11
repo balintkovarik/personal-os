@@ -1,0 +1,45 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+secrets/
+age-key*.txt
+*.age
+
+# --- Personal data: never commit ---
+data/
+exports/
+imports/
+uploads/
+backups/
+dumps/
+*.csv
+*.dump
+*.sql.gz
+*.backup
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+
+# --- Infra state ---
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# --- Tooling ---
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+build/
+.DS_Store
+.idea/
+.vscode/
+*.log
+.claude/settings.local.json
