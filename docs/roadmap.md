@@ -20,10 +20,10 @@ Phases 0–3 replace RepCount, and phase 4 makes the data available to Claude. E
 Goal: your full RepCount history sits in a file you own, before anything else happens. Time: one evening.
 
 - [ ] Make sure RepCount Premium is active (export is a Premium feature)
-- [ ] Export the CSV (Statistics tab, at the bottom)
+- [x] Export the CSV (Statistics tab, at the bottom)
 - [ ] Save the untouched original in two places (computer + cloud backup), with the date in the file name
 - [ ] Turn on Apple Health sync in RepCount as a secondary record
-- [ ] Open the CSV once and note what's in it: date range, columns, anything odd
+- [x] Open the CSV once and note what's in it: date range, columns, anything odd
 
 **Done when:** you could delete RepCount tomorrow and lose nothing.
 
