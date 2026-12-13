@@ -1,0 +1,111 @@
+"""Command line: `uv run pos <command>`."""
+
+import argparse
+import hashlib
+import sys
+from pathlib import Path
+
+from . import reports
+from .catalog import alias_map, load_catalog
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def cmd_migrate(args) -> None:
+    from .db import connect, migrate, sync_catalog
+
+    with connect() as conn:
+        applied = migrate(conn)
+        with conn.transaction():
+            n = sync_catalog(conn)
+    print(f"Migrations applied: {', '.join(applied) or 'none (up to date)'}")
+    print(f"Exercise catalog synced: {n} exercises")
+
+
+def cmd_import_repcount(args) -> None:
+    from .importers import repcount
+
+    path = Path(args.file)
+    result = repcount.parse(path)
+    sets = result.sets
+    first, last = result.sessions[0].started_at, result.sessions[-1].started_at
+    print(f"Read {result.rows_read} rows: {len(result.sessions)} workouts, {len(sets)} sets "
+          f"({first:%Y-%m-%d} to {last:%Y-%m-%d}).")
+    print(f"Skipped {len(result.skipped)} row(s):")
+    for s in result.skipped:
+        print(f"  line {s.line}: {s.workout} {s.exercise} - {s.reason}")
+    flagged = [(sess, s) for sess in result.sessions for s in sess.sets if s.needs_review]
+    print(f"Flagged for review {len(flagged)} set(s) (imported, excluded from PRs):")
+    for sess, s in flagged:
+        print(f"  {sess.source_key} #{s.position} {s.exercise_name}: "
+              f"{s.weight_kg if s.weight_kg is not None else '-'} kg x {s.reps if s.reps is not None else '-'}"
+              f" - {', '.join(s.review_reasons)}")
+    print(f"RPE found on {sum(s.rpe is not None for s in sets)} set(s).")
+
+    if args.dry_run:
+        unmapped = repcount.unmapped_exercises(result, set(alias_map(load_catalog())))
+        _print_unmapped(unmapped)
+        print("Dry run: nothing written." if not unmapped else "Dry run: fix the names above first.")
+        sys.exit(1 if unmapped else 0)
+
+    from .db import connect, sync_catalog
+
+    with connect() as conn:
+        with conn.transaction():
+            sync_catalog(conn)
+        try:
+            stats = repcount.load(conn, result, path.name, _sha256(path))
+        except repcount.UnmappedExercises as e:
+            _print_unmapped(e.names)
+            sys.exit("Nothing was written.")
+    missing = stats.pop("sessions_missing_from_file")
+    print("Written:", ", ".join(f"{k}={v}" for k, v in stats.items()))
+    if missing:
+        print(f"{len(missing)} workout(s) in the database are not in this file (kept): {', '.join(missing[:10])}")
+
+
+def _print_unmapped(unmapped: dict[str, int]) -> None:
+    if not unmapped:
+        print("All exercise names map to the catalog.")
+        return
+    print(f"{len(unmapped)} exercise name(s) not in catalog/exercises.toml - add them as aliases:")
+    for name, count in sorted(unmapped.items(), key=lambda kv: -kv[1]):
+        print(f"  {name!r}: {count} set(s)")
+
+
+def _report(fn, **kw):
+    def run(args):
+        from .db import connect
+
+        with connect() as conn:
+            print(fn(conn, **{k: getattr(args, k) for k in kw}))
+    return run
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="pos", description="personal-os tools")
+    sub = p.add_subparsers(required=True)
+
+    sub.add_parser("migrate", help="apply database migrations and sync the exercise catalog").set_defaults(fn=cmd_migrate)
+
+    imp = sub.add_parser("import", help="import data from a source").add_subparsers(required=True)
+    rc = imp.add_parser("repcount", help="import a RepCount CSV export (safe to run again)")
+    rc.add_argument("file")
+    rc.add_argument("--dry-run", action="store_true", help="parse and check only; no database needed")
+    rc.set_defaults(fn=cmd_import_repcount)
+
+    sub.add_parser("prs", help="all-time heaviest set and best e1RM per exercise").set_defaults(fn=_report(reports.prs))
+    sub.add_parser("review", help="list sets flagged for review").set_defaults(fn=_report(reports.review))
+    s = sub.add_parser("sessions", help="show random workouts (or one date) set by set, for spot-checks")
+    s.add_argument("-n", "--count", type=int, default=3)
+    s.add_argument("--date", help="local date, YYYY-MM-DD")
+    s.set_defaults(fn=_report(reports.sessions, count=None, date=None))
+
+    args = p.parse_args(argv)
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

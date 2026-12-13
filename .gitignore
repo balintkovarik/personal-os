@@ -43,3 +43,6 @@ build/
 .vscode/
 *.log
 .claude/settings.local.json
+
+# --- Exceptions: synthetic test fixtures only, never real exports ---
+!tests/fixtures/*.csv

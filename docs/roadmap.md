@@ -60,9 +60,9 @@ Goal: a small, secure server in the EU that is yours, backed up, and ready to ho
 
 Goal: years of lifting history live in your own database, clean and trustworthy. Time: 1–2 weeks of evenings.
 
-- [ ] Agree a simple data model: sessions, exercises, sets, runs, meals, body metrics
-- [ ] Store everything in kg and UTC from day one
-- [ ] Build one master exercise list, with aliases for the different spellings
+- [x] Agree a simple data model: sessions, exercises, sets, runs, meals, body metrics
+- [x] Store everything in kg and UTC from day one
+- [x] Build one master exercise list, with aliases for the different spellings
 - [ ] Write an import script for the RepCount CSV that can be run again safely (no duplicates)
 - [ ] Spot-check: a few PRs and a few random workouts match what RepCount shows
 - [ ] Keep the import script — a generic "importer" pattern you'll reuse for every future source

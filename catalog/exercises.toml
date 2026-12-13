@@ -1,0 +1,241 @@
+# Master exercise list. One entry per exercise; `aliases` are spellings used by sources (case-insensitive).
+# `variant_of` links a variant to its base lift: it keeps its own PRs but can be grouped with the base.
+# `bodyweight = true`: the logged weight is added load (0 = bodyweight alone).
+# Contains no personal numbers: weights and reps live only in the database.
+
+# --- Legs ---
+[[exercise]]
+slug = "squat"
+name = "Squat"
+category = "legs"
+aliases = ["Squat"]
+
+[[exercise]]
+slug = "squat-pause"
+name = "Pause Squat"
+category = "legs"
+variant_of = "squat"
+aliases = ["Squat (pause)"]
+
+[[exercise]]
+slug = "front-squat"
+name = "Front Squat"
+category = "legs"
+aliases = ["Front Squat"]
+
+[[exercise]]
+slug = "hack-squat"
+name = "Hack Squat"
+category = "legs"
+aliases = ["Hack Squat"]
+
+[[exercise]]
+slug = "pendulum-squat"
+name = "Pendulum Squat"
+category = "legs"
+aliases = ["Pendulum squat"]
+
+[[exercise]]
+slug = "goblet-squat"
+name = "Goblet Squat"
+category = "legs"
+aliases = ["Goblet squat"]
+
+[[exercise]]
+slug = "leg-press"
+name = "Leg Press"
+category = "legs"
+aliases = ["Leg Press"]
+
+[[exercise]]
+slug = "lunge"
+name = "Lunge"
+category = "legs"
+aliases = ["Lunges"]
+
+[[exercise]]
+slug = "leg-extension"
+name = "Leg Extension"
+category = "legs"
+aliases = ["Leg Extensions"]
+
+[[exercise]]
+slug = "leg-curl"
+name = "Leg Curl"
+category = "legs"
+aliases = ["Leg Curls"]
+
+[[exercise]]
+slug = "stiff-leg-deadlift"
+name = "Stiff-Leg Deadlift"
+category = "legs"
+aliases = ["Straight Leg Deadlifts"]
+
+[[exercise]]
+slug = "single-leg-rdl"
+name = "Single-Leg Romanian Deadlift"
+category = "legs"
+aliases = ["Single leg RDL"]
+
+[[exercise]]
+slug = "calf-raise"
+name = "Calf Raise"
+category = "legs"
+aliases = ["Calf Raises"]
+
+[[exercise]]
+slug = "calf-raise-single-leg"
+name = "Single-Leg Calf Raise"
+category = "legs"
+variant_of = "calf-raise"
+aliases = ["Single leg calf raise"]
+
+[[exercise]]
+slug = "calf-raise-seated"
+name = "Seated Calf Raise"
+category = "legs"
+variant_of = "calf-raise"
+aliases = ["Seated Calf Raises"]
+
+# --- Back ---
+[[exercise]]
+slug = "deadlift"
+name = "Deadlift"
+category = "back"
+aliases = ["Deadlift"]
+
+[[exercise]]
+slug = "deadlift-pause"
+name = "Pause Deadlift (2 s)"
+category = "back"
+variant_of = "deadlift"
+aliases = ["Deadlift (2s pause)"]
+
+[[exercise]]
+slug = "barbell-row"
+name = "Barbell Row"
+category = "back"
+aliases = ["Barbell Row"]
+
+[[exercise]]
+slug = "dumbbell-row"
+name = "Dumbbell Row"
+category = "back"
+aliases = ["Dumbbell Row"]
+
+[[exercise]]
+slug = "pull-up"
+name = "Pull-Up"
+category = "back"
+bodyweight = true
+aliases = ["Pull Up"]
+
+[[exercise]]
+slug = "chin-up"
+name = "Chin-Up"
+category = "back"
+bodyweight = true
+aliases = ["Chin Up"]
+
+[[exercise]]
+slug = "lat-pulldown"
+name = "Lat Pulldown"
+category = "back"
+aliases = ["Pulldowns"]
+
+# --- Chest ---
+[[exercise]]
+slug = "bench-press"
+name = "Bench Press"
+category = "chest"
+aliases = ["Bench Press"]
+
+[[exercise]]
+slug = "incline-dumbbell-press"
+name = "Incline Dumbbell Press"
+category = "chest"
+aliases = ["Incline Dumbbell Press"]
+
+# --- Shoulders ---
+[[exercise]]
+slug = "overhead-press"
+name = "Overhead Press"
+category = "shoulders"
+aliases = ["Overhead press"]
+
+[[exercise]]
+slug = "dumbbell-shoulder-press"
+name = "Dumbbell Shoulder Press"
+category = "shoulders"
+aliases = ["Shoulder Dumbbell Press"]
+
+[[exercise]]
+slug = "dumbbell-lateral-raise"
+name = "Dumbbell Lateral Raise"
+category = "shoulders"
+aliases = ["Dumbbell Lateral Raises"]
+
+[[exercise]]
+slug = "cable-lateral-raise"
+name = "Cable Lateral Raise"
+category = "shoulders"
+aliases = ["Cabel Lateral Raise", "Cable Lateral Raise"]
+
+[[exercise]]
+slug = "front-raise"
+name = "Front Raise"
+category = "shoulders"
+aliases = ["Front raise"]
+
+[[exercise]]
+slug = "rear-delt"
+name = "Rear Delt Raise"
+category = "shoulders"
+aliases = ["Rear delts"]
+
+[[exercise]]
+slug = "face-pull"
+name = "Cable Face Pull"
+category = "shoulders"
+aliases = ["Cable face pull"]
+
+[[exercise]]
+slug = "superman-raise"
+name = "Superman Raise"
+category = "shoulders"
+bodyweight = true
+aliases = ["Superman raises"]
+
+# --- Arms ---
+[[exercise]]
+slug = "triceps-extension"
+name = "Triceps Extension"
+category = "triceps"
+aliases = ["Triceps Extensions"]
+
+[[exercise]]
+slug = "dip"
+name = "Dip"
+category = "triceps"
+bodyweight = true
+aliases = ["Dips"]
+
+[[exercise]]
+slug = "dumbbell-curl"
+name = "Dumbbell Curl"
+category = "biceps"
+aliases = ["Dumbbell Bicep Curl"]
+
+[[exercise]]
+slug = "barbell-curl"
+name = "Barbell Curl"
+category = "biceps"
+aliases = ["Barbell Bicep Curl"]
+
+# --- Abs ---
+[[exercise]]
+slug = "leg-raise"
+name = "Leg Raise"
+category = "abs"
+bodyweight = true
+aliases = ["Leg Raises"]

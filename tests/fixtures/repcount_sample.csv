@@ -1,0 +1,10 @@
+Workout Start;Workout End;Exercise;Weight;Reps;Notes;Kcal;Distance;Duration;Category;Name;Bodyweight
+2025-07-01 18:00;2025-07-01 19:10;"Squat";100;5;"Rpe8.5";;;;"Legs";"Day A";
+2025-07-01 18:00;2025-07-01 19:10;"Squat";100;5;"";;;;"Legs";"Day A";
+2025-07-01 18:00;2025-07-01 19:10;"Squat";100;5;"Roe9";;;;"Legs";"Day A";
+2025-07-01 18:00;2025-07-01 19:10;"Pull Up";0;10;"";;;;"Back";"Day A";
+2025-07-01 18:00;2025-07-01 19:10;"Cabel Lateral Raise";;16;"";;;;"Shoulders";"Day A";
+2025-01-10 18:00;2025-01-10 19:00;"Bench Press";0;0;"Pihi";;;;"Chest";"Day B";
+2025-01-10 18:00;2025-01-10 19:00;"Bench Press";82.5;8;"rpe85";;;;"Chest";"Day B";
+2025-01-10 18:00;2025-01-10 19:00;"Dumbbell Bicep Curl";20;173;"";;;;"Biceps";"Day B";
+2025-01-10 18:00;2025-01-10 19:00;"Squat (pause)";80;3;"";;;;"Legs";"Day B";
