@@ -63,9 +63,9 @@ Goal: years of lifting history live in your own database, clean and trustworthy.
 - [x] Agree a simple data model: sessions, exercises, sets, runs, meals, body metrics
 - [x] Store everything in kg and UTC from day one
 - [x] Build one master exercise list, with aliases for the different spellings
-- [ ] Write an import script for the RepCount CSV that can be run again safely (no duplicates)
+- [x] Write an import script for the RepCount CSV that can be run again safely (no duplicates)
 - [ ] Spot-check: a few PRs and a few random workouts match what RepCount shows
-- [ ] Keep the import script — a generic "importer" pattern you'll reuse for every future source
+- [x] Keep the import script — a generic "importer" pattern you'll reuse for every future source
 
 **Done when:** your all-time PRs from the database match RepCount.
 

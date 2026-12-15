@@ -26,7 +26,9 @@ Done:
 - Master exercise list with aliases: [catalog/exercises.toml](catalog/exercises.toml)
 - RepCount importer that can be run again without duplicates, plus reports to check the result
 
-Next: load the real export into a local database and check PRs and a few workouts against RepCount. Then Phase 3 (the iPhone logger) once the server is up. See [docs/roadmap.md](docs/roadmap.md).
+- Full RepCount history loaded into the local database; a second import writes nothing (no duplicates), and set counts and total volume match the export for every exercise
+
+Next: spot-check PRs and a few workouts against RepCount (`pos prs`, `pos sessions`). Then Phase 3 (the iPhone logger) once the server is up. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Local setup
 

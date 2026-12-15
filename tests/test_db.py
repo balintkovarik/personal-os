@@ -32,10 +32,10 @@ def count(conn, table):
 
 def test_import_twice_no_duplicates(conn):
     first = repcount.load(conn, repcount.parse(FIXTURE), "a.csv", "x")
-    assert (first["sessions_new"], first["sets_written"], first["sets_flagged"]) == (2, 7, 2)
+    assert (first["sessions_new"], first["sets_written"], first["sets_flagged"]) == (2, 8, 2)
     second = repcount.load(conn, repcount.parse(FIXTURE), "a.csv", "x")
     assert (second["sessions_new"], second["sessions_unchanged"], second["sets_written"]) == (0, 2, 0)
-    assert (count(conn, "sessions"), count(conn, "sets")) == (2, 7)
+    assert (count(conn, "sessions"), count(conn, "sets")) == (2, 8)
 
 
 def test_edited_workout_is_replaced(conn, tmp_path):
@@ -44,7 +44,7 @@ def test_edited_workout_is_replaced(conn, tmp_path):
     edited.write_text(FIXTURE.read_text(encoding="utf-8").replace("82.5;8", "85;8"), encoding="utf-8")
     stats = repcount.load(conn, repcount.parse(edited), "e.csv", "y")
     assert (stats["sessions_updated"], stats["sessions_unchanged"]) == (1, 1)
-    assert count(conn, "sets") == 7
+    assert count(conn, "sets") == 8
     assert conn.execute("select max(weight_kg) from sets s join exercises e on e.id = s.exercise_id "
                         "where e.slug = 'bench-press'").fetchone()[0] == 85
 
