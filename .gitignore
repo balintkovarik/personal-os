@@ -26,6 +26,16 @@ dumps/
 *.sqlite3
 *.db
 
+# Screen recordings and screenshots (may show personal data)
+*.mp4
+*.MP4
+*.mov
+*.MOV
+/*.png
+/*.PNG
+/*.jpg
+/*.jpeg
+
 # --- Infra state ---
 .terraform/
 *.tfstate
