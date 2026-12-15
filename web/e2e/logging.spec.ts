@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
 
 test("start a workout, add an exercise, log sets, finish", async ({ page }) => {
   await page.getByRole("button", { name: "Start workout" }).click();
+  await page.getByRole("button", { name: "Empty workout" }).click();
   await page.getByRole("button", { name: "Add Exercise" }).click();
   await page.getByRole("button", { name: "Squat", exact: true }).first().click();
 

@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Search } from "lucide-react";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import s from "./controls.module.css";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
@@ -76,4 +76,28 @@ export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputE
 
 export function TextArea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={cx(s.textInput, className)} {...rest} />;
+}
+
+/**
+ * A text input bound to stored data that saves asynchronously: it keeps what is typed locally, so
+ * keystrokes are never lost while a write is in flight, and takes the stored value when it changes elsewhere.
+ */
+export function LiveInput({ value, onCommit, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & { value: string; onCommit: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  const sent = useRef(value);
+  useEffect(() => {
+    if (value !== sent.current) { sent.current = value; setText(value); }
+  }, [value]);
+  return <input {...rest} value={text} onChange={(e) => { const v = e.target.value; sent.current = v; setText(v); onCommit(v); }} />;
+}
+
+/** − value + for small counts (sets, warm-ups). */
+export function Stepper({ value, min = 0, max = 99, onChange, label, format = String }: { value: number; min?: number; max?: number; onChange: (v: number) => void; label: string; format?: (v: number) => string }) {
+  return (
+    <span className={s.stepper} role="group" aria-label={label}>
+      <button type="button" className={s.stepperButton} aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <span className={`${s.stepperValue} num`} aria-live="polite">{format(value)}</span>
+      <button type="button" className={s.stepperButton} aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+    </span>
+  );
 }

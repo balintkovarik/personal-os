@@ -1,0 +1,121 @@
+# Deploying to the server
+
+How to put personal-os on a fresh VPS (Debian 13 recommended), move the training data there, and install the app on an iPhone. Steps marked **(by hand)** need you: accounts, payments, DNS and secrets.
+
+What runs on the server: `docker compose --profile server` starts
+
+- `db`: Postgres, bound to 127.0.0.1 only;
+- `app`: the API plus the built web app, reachable only inside the Docker network;
+- `caddy`: HTTPS on ports 80/443, with a certificate it gets and renews on its own.
+
+## 1. Server basics
+
+1. **(by hand)** Buy the VPS. Choose Debian, add your SSH public key, and note the IP address.
+2. **(by hand)** DNS: add an `A` record for the app's domain (e.g. `train.example.com`) pointing at the server's IP. Add an `AAAA` record too if the server has IPv6.
+3. Log in as root once, then:
+
+   ```sh
+   adduser deploy && usermod -aG sudo deploy
+   mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown -R deploy: /home/deploy/.ssh
+   # /etc/ssh/sshd_config: PermitRootLogin no, PasswordAuthentication no; then: systemctl restart ssh
+   apt update && apt install -y ufw unattended-upgrades age rclone git
+   dpkg-reconfigure -plow unattended-upgrades       # automatic security updates
+   ufw default deny incoming && ufw allow OpenSSH && ufw allow 80,443/tcp && ufw allow 443/udp && ufw enable
+   curl -fsSL https://get.docker.com | sh && usermod -aG docker deploy
+   ```
+
+   Docker bypasses ufw for published ports. Only Caddy publishes ports to the world; the database port is bound to 127.0.0.1.
+
+4. **(by hand, recommended)** Install Tailscale (`curl -fsSL https://tailscale.com/install.sh | sh && tailscale up`). Once SSH over Tailscale works, close public SSH with `ufw delete allow OpenSSH` and `ufw allow in on tailscale0`.
+
+## 2. App
+
+As `deploy`:
+
+```sh
+sudo mkdir -p /opt/personal-os && sudo chown deploy: /opt/personal-os
+git clone https://github.com/balintkovarik/personal-os.git /opt/personal-os && cd /opt/personal-os
+cp .env.example .env && chmod 600 .env
+```
+
+**(by hand)** Fill in `.env`:
+
+- `DOMAIN`: the app's domain;
+- `POSTGRES_PASSWORD`: a new long random password, also used in `DATABASE_URL`;
+- `AGE_RECIPIENT`: the backup public key (see step 4).
+
+```sh
+docker compose --profile server up -d --build
+docker compose --profile server run --rm app pos migrate
+```
+
+Open `https://<DOMAIN>/api/health`: it should answer `{"ok":true}`.
+
+## 3. Move the data
+
+The local database is the source of truth: it holds the RepCount import plus everything the app has changed. Copy it across whole.
+
+On your Mac:
+
+```sh
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > backups/move-$(date +%Y%m%d).dump
+scp backups/move-YYYYMMDD.dump deploy@<server>:/tmp/
+```
+
+On the server, into the freshly migrated, still empty database:
+
+```sh
+cd /opt/personal-os
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < /tmp/move-YYYYMMDD.dump
+rm /tmp/move-YYYYMMDD.dump
+docker compose --profile server run --rm app pos migrate        # applies anything newer than the dump
+docker compose --profile server run --rm app pos prs | head      # spot-check against the Mac
+```
+
+Alternative: import the original RepCount CSV on the server with `pos import repcount`. This loses nothing from RepCount, but it does lose any edits made in the app locally.
+
+**(by hand)** Create your login. Use at least 12 characters, and keep the password in your password manager:
+
+```sh
+docker compose --profile server exec app pos user <username>
+```
+
+Running it again sets a new password and signs out every device.
+
+## 4. Backups
+
+1. **(by hand)** On your Mac, run `age-keygen -o age-key.txt`. Store the private key in your password manager, then delete the file. Put the printed public key (`age1…`) in the server's `.env` as `AGE_RECIPIENT`.
+2. **(by hand, recommended)** Set up separate storage, e.g. a Hetzner Storage Box or Backblaze B2. Configure it with `rclone config` and put the remote in `.env` as `BACKUP_REMOTE`.
+3. Run `scripts/backup.sh` once by hand. Then schedule it with `crontab -e`:
+
+   ```
+   15 3 * * * cd /opt/personal-os && scripts/backup.sh >> /home/deploy/backup.log 2>&1
+   ```
+
+4. Test a restore on the Mac:
+   - download a backup file;
+   - run `scripts/restore-test.sh <file> <key-file>`;
+   - compare the counts it prints with the app.
+
+   Repeat every few months.
+
+## 5. iPhone
+
+Open `https://<DOMAIN>` in Safari, sign in, then Share → Add to Home Screen. The app keeps a full copy on the phone, so it works offline in the gym. Changes sync on launch, every minute, and when the connection returns. Profile → Account shows the sync state.
+
+## Updating
+
+```sh
+cd /opt/personal-os && git pull
+docker compose --profile server up -d --build
+docker compose --profile server run --rm app pos migrate
+```
+
+## Settings the app reads
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | set by compose | Postgres connection |
+| `POS_TZ` | `Europe/Budapest` | Time zone for imported timestamps that carry none |
+| `POS_COOKIE_SECURE` | `1` | Set `0` only for plain-HTTP local testing |
+| `POS_WEB_DIST` | `web/dist` | Built web app to serve |

@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, Copy, Layers, Repeat2, Timer, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, Copy, Info, Layers, Link2, NotebookText, Repeat2, Star, Timer, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { useNow } from "../../app/hooks";
 import { useRestTimer } from "../../app/restTimer";
+import { useSettings } from "../../app/settings";
 import type { SetType, WorkoutSet } from "../../data/types";
 import { formatClock } from "../../domain/format";
 import { Button, IconButton, Segmented, TextArea, TextInput } from "../../ui/controls";
@@ -9,9 +10,12 @@ import { List, ListRow } from "../../ui/layout";
 import { Sheet, SheetSection } from "../../ui/overlays";
 import s from "./workout.module.css";
 
-export function SetSheet({ set, title, onType, onCopy, onNotes, onDelete, onClose }: {
+const RPES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+
+export function SetSheet({ set, title, onType, onCopy, onNotes, onRpe, onDelete, onClose }: {
   set: WorkoutSet; title: string;
-  onType: (t: SetType) => void; onCopy: (times: number) => void; onNotes: (n: string) => void; onDelete: () => void; onClose: () => void;
+  onType: (t: SetType) => void; onCopy: (times: number) => void; onNotes: (n: string) => void; onRpe: (rpe: number | null) => void;
+  onDelete: () => void; onClose: () => void;
 }) {
   const [notes, setNotes] = useState(set.notes ?? "");
   const [multi, setMulti] = useState(false);
@@ -20,7 +24,13 @@ export function SetSheet({ set, title, onType, onCopy, onNotes, onDelete, onClos
     <Sheet title={title} onClose={close}>
       <SheetSection label="Set type">
         <Segmented label="Set type" value={set.type} onChange={onType}
-          options={[{ value: "normal", label: "Normal" }, { value: "warmup", label: "Warm-up" }, { value: "drop", label: "Drop set" }]} />
+          options={[{ value: "normal", label: "Normal" }, { value: "warmup", label: "Warm-up" }, { value: "drop", label: "Drop" }, { value: "failure", label: "Failure" }]} />
+      </SheetSection>
+      <SheetSection label="RPE (effort, 10 = nothing left)">
+        <select className="select" aria-label="RPE" value={set.rpe ?? ""} onChange={(e) => onRpe(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">None</option>
+          {RPES.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
       </SheetSection>
       <SheetSection label="Copy">
         {multi ? (
@@ -45,23 +55,34 @@ export function SetSheet({ set, title, onType, onCopy, onNotes, onDelete, onClos
   );
 }
 
-export function ExerciseSheet({ name, note, canUp, canDown, onMove, onReplace, onDelete, onNote, onClose }: {
-  name: string; note: string; canUp: boolean; canDown: boolean;
-  onMove: (d: -1 | 1) => void; onReplace: () => void; onDelete: () => void; onNote: (n: string) => void; onClose: () => void;
+export function ExerciseSheet({ name, note, canUp, canDown, inSuperset, canLink, onMove, onReplace, onDelete, onNote, onLink, onUnlink, onDetails, onInsight, onClose }: {
+  name: string; note: string; canUp: boolean; canDown: boolean; inSuperset: boolean; canLink: boolean;
+  onMove: (d: -1 | 1) => void; onReplace: () => void; onDelete: () => void; onNote: (n: string) => void;
+  onLink: () => void; onUnlink: () => void; onDetails: () => void; onInsight: (tab: "history" | "charts" | "records") => void; onClose: () => void;
 }) {
   const [text, setText] = useState(note);
   const close = () => { if (text !== note) onNote(text); onClose(); };
+  const then = (fn: () => void) => () => { close(); fn(); };
   return (
     <Sheet title={name} onClose={close}>
       <div className={s.actions}>
         <Button variant="secondary" icon={ArrowUp} disabled={!canUp} onClick={() => onMove(-1)}>Up</Button>
         <Button variant="secondary" icon={ArrowDown} disabled={!canDown} onClick={() => onMove(1)}>Down</Button>
-        <Button variant="secondary" icon={Repeat2} onClick={() => { onClose(); onReplace(); }}>Replace</Button>
+        <Button variant="secondary" icon={Repeat2} onClick={then(onReplace)}>Replace</Button>
       </div>
       <SheetSection label="Note">
-        <TextArea rows={2} value={text} placeholder="Shown with this exercise" onChange={(e) => setText(e.target.value)} />
+        <TextArea rows={2} value={text} placeholder="Add note" onChange={(e) => setText(e.target.value)} />
       </SheetSection>
-      <Button variant="danger" block icon={Trash2} onClick={() => { onClose(); onDelete(); }}>Remove exercise</Button>
+      <List>
+        <ListRow label="Exercise details" icon={Info} onClick={then(onDetails)} />
+        <ListRow label="History" icon={NotebookText} onClick={then(() => onInsight("history"))} />
+        <ListRow label="Charts" icon={BarChart3} onClick={then(() => onInsight("charts"))} />
+        <ListRow label="Personal records" icon={Star} onClick={then(() => onInsight("records"))} />
+        {inSuperset
+          ? <ListRow label="Remove from superset" icon={Unlink} onClick={then(onUnlink)} />
+          : canLink && <ListRow label="Create superset with next" icon={Link2} onClick={then(onLink)} />}
+      </List>
+      <Button variant="danger" block icon={Trash2} onClick={then(onDelete)}>Remove exercise</Button>
     </Sheet>
   );
 }
@@ -70,6 +91,8 @@ const PRESETS = [60, 90, 120, 180];
 
 export function RestTimerButton() {
   const timer = useRestTimer();
+  const { restSeconds } = useSettings();
+  const presets = PRESETS.includes(restSeconds) ? PRESETS : [...PRESETS.slice(0, 3), restSeconds].sort((a, b) => a - b);
   const now = useNow(250, !!timer.endsAt);
   const [open, setOpen] = useState(false);
   const left = timer.endsAt ? (timer.endsAt - now) / 1000 : 0;
@@ -86,7 +109,7 @@ export function RestTimerButton() {
         <Sheet title="Rest timer" onClose={() => setOpen(false)}>
           {timer.endsAt && <p className={s.timerBig}>{formatClock(left)}</p>}
           <div className={s.presets}>
-            {PRESETS.map((sec) => (
+            {presets.map((sec) => (
               <Button key={sec} variant={timer.duration === sec ? "tinted" : "secondary"} onClick={() => timer.start(sec)}>
                 {formatClock(sec)}
               </Button>

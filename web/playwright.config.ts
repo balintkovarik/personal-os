@@ -12,5 +12,10 @@ export default defineConfig({
     hasTouch: true,
     serviceWorkers: "block",
   },
-  webServer: { command: "npm run build && npx vite preview --port 4173 --strictPort", port: 4173, reuseExistingServer: false, timeout: 120_000 },
+  // Local-only mode: the API proxy points at a closed port, so no server is found.
+  testIgnore: ["server.spec.ts"],
+  webServer: {
+    command: "npm run build && npx vite preview --port 4173 --strictPort", port: 4173, reuseExistingServer: false, timeout: 120_000,
+    env: { POS_API: "http://127.0.0.1:9" },
+  },
 });

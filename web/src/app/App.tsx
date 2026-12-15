@@ -1,23 +1,47 @@
+import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { startSync, useSyncStatus } from "../data/sync";
 import { DesignPage } from "../pages/DesignPage";
+import { CategoriesPage } from "../pages/exercise/CategoriesPage";
+import { ExerciseEditPage } from "../pages/exercise/ExerciseEditPage";
+import { ExercisePage } from "../pages/exercise/ExercisePage";
+import { ExercisesPage } from "../pages/exercise/ExercisesPage";
+import { LoginPage } from "../pages/LoginPage";
 import { LogPage } from "../pages/LogPage";
-import { PlaceholderPage } from "../pages/PlaceholderPage";
 import { ProfilePage } from "../pages/ProfilePage";
+import { RoutinePage } from "../pages/routines/RoutinePage";
+import { RoutinesPage } from "../pages/routines/RoutinesPage";
+import { SettingsPage } from "../pages/SettingsPage";
+import { StatsPage } from "../pages/stats/StatsPage";
+import { ToolsPage } from "../pages/ToolsPage";
 import { WorkoutPage } from "../pages/workout/WorkoutPage";
 import { RestTimerProvider } from "./restTimer";
 import { useTheme } from "./theme";
 
 export function App() {
   useTheme(); // applies the saved choice
+  const { state } = useSyncStatus();
+  useEffect(() => startSync(), []);
+
+  // On the server, signing in is required; without a server the app works on this device only.
+  if (state === "signedOut") return <LoginPage />;
+
   return (
     <RestTimerProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LogPage />} />
           <Route path="/workout/:id" element={<WorkoutPage />} />
-          <Route path="/routines" element={<PlaceholderPage title="Routines" note="Routines are the next step: plan workouts and start them in one tap." />} />
-          <Route path="/stats" element={<PlaceholderPage title="Statistics" note="Exercise history, charts and personal records come after routines." />} />
+          <Route path="/routines" element={<RoutinesPage />} />
+          <Route path="/routine/:id" element={<RoutinePage />} />
+          <Route path="/stats" element={<StatsPage />} />
+          <Route path="/exercise/:id" element={<ExercisePage />} />
+          <Route path="/exercises" element={<ExercisesPage />} />
+          <Route path="/exercises/:id/edit" element={<ExerciseEditPage />} />
+          <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/tools" element={<ToolsPage />} />
           <Route path="/design" element={<DesignPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

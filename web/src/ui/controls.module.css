@@ -58,3 +58,11 @@
   background: var(--color-surface); color: var(--color-text); font-size: var(--text-body);
 }
 textarea.textInput { resize: vertical; line-height: var(--leading-normal); }
+
+.stepper { display: inline-flex; align-items: center; gap: var(--space-1); background: var(--color-surface-sunken); border-radius: var(--radius-full); padding: var(--space-1); }
+.stepperButton {
+  width: var(--control-height-sm); height: var(--control-height-sm); border: none; border-radius: var(--radius-full);
+  background: var(--color-surface); color: var(--color-accent); font-size: var(--text-title-sm); font-weight: var(--weight-semibold);
+}
+.stepperButton:disabled { opacity: var(--opacity-disabled); }
+.stepperValue { min-width: var(--space-6); text-align: center; font-weight: var(--weight-semibold); }

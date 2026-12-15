@@ -1,6 +1,6 @@
 // Pure operations on a workout document. Each returns a new object; nothing is mutated.
 import { newId, nowIso } from "../data/ids";
-import type { ExerciseBlock, SetType, Workout, WorkoutSet } from "../data/types";
+import type { ExerciseBlock, Routine, RoutineExercise, SetType, TargetMode, Workout, WorkoutSet } from "../data/types";
 import { defaultWorkoutName } from "./format";
 
 export function createWorkout(now = new Date()): Workout {
@@ -14,12 +14,13 @@ function mapBlock(w: Workout, blockId: string, fn: (b: ExerciseBlock) => Exercis
   return touch({ ...w, blocks: w.blocks.map((b) => (b.id === blockId ? fn(b) : b)) });
 }
 
-export function addBlock(w: Workout, exerciseId: string): Workout {
-  return touch({ ...w, blocks: [...w.blocks, { id: newId(), exerciseId, sets: [] }] });
+export function addBlock(w: Workout, exerciseId: string, supersetId?: string): Workout {
+  return touch({ ...w, blocks: [...w.blocks, { id: newId(), exerciseId, sets: [], ...(supersetId ? { supersetId } : {}) }] });
 }
 
 export function removeBlock(w: Workout, blockId: string): Workout {
-  return touch({ ...w, blocks: w.blocks.filter((b) => b.id !== blockId) });
+  const unlinked = unlinkSuperset(w, blockId);
+  return touch({ ...unlinked, blocks: unlinked.blocks.filter((b) => b.id !== blockId) });
 }
 
 export function moveBlock(w: Workout, blockId: string, delta: -1 | 1): Workout {
@@ -39,11 +40,17 @@ export function setBlockNote(w: Workout, blockId: string, note: string): Workout
   return mapBlock(w, blockId, (b) => ({ ...b, note: note.trim() || undefined }));
 }
 
-export function addSet(w: Workout, blockId: string, values: Pick<WorkoutSet, "weightKg" | "reps">): Workout {
-  return mapBlock(w, blockId, (b) => ({
-    ...b,
-    sets: [...b.sets, { id: newId(), type: "normal", weightKg: values.weightKg, reps: values.reps }],
-  }));
+export type SetValues = Pick<WorkoutSet, "weightKg" | "reps" | "durationS" | "distanceM">;
+
+export function addSet(w: Workout, blockId: string, values: SetValues, type: SetType = "normal"): Workout {
+  return mapBlock(w, blockId, (b) => ({ ...b, sets: [...b.sets, { id: newId(), type, ...cleanValues(values) }] }));
+}
+
+function cleanValues(v: SetValues): SetValues {
+  const out: SetValues = { weightKg: v.weightKg ?? null, reps: v.reps ?? null };
+  if (v.durationS !== undefined && v.durationS !== null) out.durationS = v.durationS;
+  if (v.distanceM !== undefined && v.distanceM !== null) out.distanceM = v.distanceM;
+  return out;
 }
 
 export function updateSet(w: Workout, blockId: string, setId: string, patch: Partial<Omit<WorkoutSet, "id">>): Workout {
@@ -73,18 +80,165 @@ export function finishWorkout(w: Workout, now = new Date()): Workout {
   return touch({ ...w, endedAt: w.endedAt ?? now.toISOString() });
 }
 
-/** Start a new workout with the same exercises and sets as an earlier one. */
-export function repeatWorkout(source: Workout, now = new Date()): Workout {
+/**
+ * Start a new workout with the same exercises and sets as an earlier one.
+ * "exact" copies its weights and reps; "latest" takes them from each exercise's most recent performance.
+ */
+export function repeatWorkout(source: Workout, now = new Date(), mode: "exact" | "latest" = "exact", history: Workout[] = []): Workout {
+  const fresh = createWorkout(now);
+  const supersets = new Map<string, string>();
   return {
-    ...createWorkout(now),
+    ...fresh,
     name: source.name,
-    blocks: source.blocks.map((b) => ({
+    ...(source.routineId ? { routineId: source.routineId } : {}),
+    blocks: source.blocks.map((b) => {
+      const prev = mode === "latest" ? previousPerformance(history, b.exerciseId, fresh.startedAt)?.sets : undefined;
+      return {
+        id: newId(),
+        exerciseId: b.exerciseId,
+        ...(b.note ? { note: b.note } : {}),
+        ...(b.supersetId ? { supersetId: mapId(supersets, b.supersetId) } : {}),
+        sets: b.sets.map((s, i) => ({ id: newId(), type: s.type, ...cleanValues(prev ? valuesAt(prev, s.type, indexOfType(b.sets, i)) ?? s : s) })),
+      };
+    }),
+  };
+}
+
+const mapId = (m: Map<string, string>, id: string) => {
+  if (!m.has(id)) m.set(id, newId());
+  return m.get(id)!;
+};
+
+/** Position of set i among the sets of its own type (warm-ups and working sets are counted separately). */
+const indexOfType = (sets: WorkoutSet[], i: number) => sets.slice(0, i).filter((s) => (s.type === "warmup") === (sets[i].type === "warmup")).length;
+
+/** The n-th warm-up or n-th working set of an earlier performance, or its last one of that kind. */
+function valuesAt(sets: WorkoutSet[], type: SetType, n: number): SetValues | null {
+  const same = sets.filter((s) => (s.type === "warmup") === (type === "warmup"));
+  const s = same[n] ?? same.at(-1);
+  return s ? { weightKg: s.weightKg, reps: s.reps, durationS: s.durationS, distanceM: s.distanceM } : null;
+}
+
+// --- Supersets -------------------------------------------------------------------
+
+/** Join a block with the one after it into a superset (or extend that block's superset). */
+export function linkSuperset(w: Workout, blockId: string): Workout {
+  const i = w.blocks.findIndex((b) => b.id === blockId);
+  if (i < 0 || i >= w.blocks.length - 1) return w;
+  const id = w.blocks[i].supersetId ?? w.blocks[i + 1].supersetId ?? newId();
+  const old = w.blocks[i + 1].supersetId;
+  return touch({
+    ...w,
+    blocks: w.blocks.map((b, j) => (j === i || j === i + 1 || (old && b.supersetId === old) ? { ...b, supersetId: id } : b)),
+  });
+}
+
+/** Take a block out of its superset; a superset left with one block is dissolved. */
+export function unlinkSuperset(w: Workout, blockId: string): Workout {
+  const block = w.blocks.find((b) => b.id === blockId);
+  if (!block?.supersetId) return w;
+  const sid = block.supersetId;
+  let blocks = w.blocks.map((b) => (b.id === blockId ? { ...b, supersetId: undefined } : b));
+  if (blocks.filter((b) => b.supersetId === sid).length < 2) blocks = blocks.map((b) => (b.supersetId === sid ? { ...b, supersetId: undefined } : b));
+  return touch({ ...w, blocks });
+}
+
+/** Runs of neighbouring blocks: a superset is one group, every other block its own group. */
+export function groupBlocks<T extends { supersetId?: string }>(blocks: T[]): T[][] {
+  const groups: T[][] = [];
+  for (const b of blocks) {
+    const last = groups.at(-1);
+    if (last && b.supersetId && last[0].supersetId === b.supersetId) last.push(b);
+    else groups.push([b]);
+  }
+  return groups;
+}
+
+// --- Routines --------------------------------------------------------------------
+
+export function createRoutine(name: string, position: number): Routine {
+  return { id: newId(), name: name.trim() || "New Routine", targetMode: "latest", position, exercises: [], updatedAt: nowIso() };
+}
+
+export function routineExercise(exerciseId: string, sets = 3, supersetId?: string): RoutineExercise {
+  return { id: newId(), exerciseId, warmupSets: 0, sets, ...(supersetId ? { supersetId } : {}) };
+}
+
+/** A routine with the exercises and set counts of a workout ("Save as Routine"). */
+export function routineFromWorkout(w: Workout, position: number): Routine {
+  const supersets = new Map<string, string>();
+  return {
+    ...createRoutine(w.name, position),
+    exercises: w.blocks.map((b) => ({
       id: newId(),
       exerciseId: b.exerciseId,
-      note: b.note,
-      sets: b.sets.map((s) => ({ id: newId(), type: s.type, weightKg: s.weightKg, reps: s.reps })),
+      warmupSets: b.sets.filter((s) => s.type === "warmup").length,
+      sets: Math.max(1, b.sets.filter((s) => s.type !== "warmup").length),
+      ...(b.note ? { note: b.note } : {}),
+      ...(b.supersetId ? { supersetId: mapId(supersets, b.supersetId) } : {}),
     })),
   };
+}
+
+export function duplicateRoutine(r: Routine, position: number): Routine {
+  const supersets = new Map<string, string>();
+  return {
+    ...r,
+    id: newId(),
+    name: `${r.name} (copy)`,
+    position,
+    updatedAt: nowIso(),
+    exercises: r.exercises.map((x) => ({ ...x, id: newId(), ...(x.supersetId ? { supersetId: mapId(supersets, x.supersetId) } : {}) })),
+  };
+}
+
+/**
+ * Where the prefilled values come from:
+ * "latest": the exercise's most recent performance in any workout;
+ * "routine": its most recent performance in a workout started from the same routine.
+ */
+export function targetSets(history: Workout[], exerciseId: string, beforeIso: string, mode: TargetMode, routineId?: string): WorkoutSet[] | undefined {
+  const pool = mode === "routine" && routineId ? history.filter((w) => w.routineId === routineId) : history;
+  return previousPerformance(pool, exerciseId, beforeIso)?.sets ?? (mode === "routine" ? previousPerformance(history, exerciseId, beforeIso)?.sets : undefined);
+}
+
+/** A new workout with the routine's exercises, warm-ups and sets, prefilled from targets. */
+export function startRoutine(r: Routine, history: Workout[], now = new Date(), mode: TargetMode = r.targetMode): Workout {
+  const fresh = createWorkout(now);
+  const supersets = new Map<string, string>();
+  return {
+    ...fresh,
+    name: r.name,
+    routineId: r.id,
+    blocks: r.exercises.map((x) => {
+      const prev = targetSets(history, x.exerciseId, fresh.startedAt, mode, r.id) ?? [];
+      const sets: WorkoutSet[] = [
+        ...Array.from({ length: x.warmupSets }, (_, i) => ({ id: newId(), type: "warmup" as const, ...cleanValues(valuesAt(prev, "warmup", i) ?? EMPTY) })),
+        ...Array.from({ length: x.sets }, (_, i) => ({ id: newId(), type: "normal" as const, ...cleanValues(valuesAt(prev, "normal", i) ?? EMPTY) })),
+      ];
+      return {
+        id: newId(),
+        exerciseId: x.exerciseId,
+        ...(x.note ? { note: x.note } : {}),
+        ...(x.supersetId ? { supersetId: mapId(supersets, x.supersetId) } : {}),
+        sets,
+      };
+    }),
+  };
+}
+
+const EMPTY: SetValues = { weightKg: null, reps: null };
+
+/** Refill the values of a workout's sets from targets, e.g. after switching "Weight and Reps" from Latest to By Routine. */
+export function applyTargets(w: Workout, history: Workout[], mode: TargetMode): Workout {
+  return touch({
+    ...w,
+    blocks: w.blocks.map((b) => {
+      const prev = targetSets(history, b.exerciseId, w.startedAt, mode, w.routineId);
+      if (!prev) return b;
+      return { ...b, sets: b.sets.map((s, i) => ({ ...s, ...cleanValues(valuesAt(prev, s.type, indexOfType(b.sets, i)) ?? s) })) };
+    }),
+  });
 }
 
 /** The most recent earlier workout that includes the exercise, and that block's sets. */
@@ -104,9 +258,20 @@ export function previousPerformance(
 }
 
 /** Values for a newly added set: repeat this block's last set, else last time's set at the same position. */
-export function nextSetValues(block: ExerciseBlock, previous: WorkoutSet[] | undefined): Pick<WorkoutSet, "weightKg" | "reps"> {
+export function nextSetValues(block: ExerciseBlock, previous: WorkoutSet[] | undefined): SetValues {
   const last = block.sets.at(-1);
-  if (last) return { weightKg: last.weightKg, reps: last.reps };
-  const prev = previous?.find((s) => s.type === "normal") ?? previous?.[0];
-  return { weightKg: prev?.weightKg ?? null, reps: prev?.reps ?? null };
+  const src = last ?? previous?.find((s) => s.type === "normal") ?? previous?.[0];
+  return { weightKg: src?.weightKg ?? null, reps: src?.reps ?? null, durationS: src?.durationS ?? null, distanceM: src?.distanceM ?? null };
+}
+
+/** Plain-text summary for sharing. */
+export function workoutText(w: Workout, names: Map<string, string>, fmt: (s: WorkoutSet) => string): string {
+  const d = new Date(w.startedAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const lines = [`${w.name} – ${d}`];
+  for (const b of w.blocks) {
+    lines.push("", `${names.get(b.exerciseId) ?? "Exercise"}${b.supersetId ? " (superset)" : ""}`);
+    b.sets.forEach((s, i) => lines.push(`${s.type === "warmup" ? "W" : i + 1}. ${fmt(s)}${s.notes ? `  ${s.notes}` : ""}`));
+  }
+  if (w.notes) lines.push("", w.notes);
+  return lines.join("\n");
 }

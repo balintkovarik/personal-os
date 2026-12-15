@@ -1,0 +1,21 @@
+.chart { position: relative; height: var(--chart-height); touch-action: pan-y; user-select: none; }
+.chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.grid { stroke: var(--color-chart-grid); stroke-width: 1; }
+.axis { fill: var(--color-chart-axis); font-size: var(--chart-label-size); font-variant-numeric: tabular-nums; }
+.raw { fill: none; stroke: var(--color-chart-raw); stroke-width: var(--chart-raw-width); stroke-linejoin: round; }
+.trend { fill: none; stroke: var(--color-chart-line); stroke-width: var(--chart-line-width); stroke-linejoin: round; stroke-linecap: round; }
+.dot { fill: var(--color-chart-line); stroke: var(--color-surface); stroke-width: 2; }
+.bar { fill: var(--color-chart-bar); }
+.barActive { fill: var(--color-accent-pressed); }
+.crosshair { stroke: var(--color-text-subtle); stroke-width: 1; stroke-dasharray: 3 3; }
+.tooltip {
+  position: absolute; top: var(--space-0); transform: translateX(-50%);
+  background: var(--color-surface-raised); box-shadow: var(--shadow-raised); border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2); font-size: var(--text-caption); white-space: nowrap; pointer-events: none;
+}
+.tooltipValue { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.tooltipDate { color: var(--color-text-muted); }
+.legend { display: flex; gap: var(--space-4); color: var(--color-text-muted); font-size: var(--text-caption); margin-top: var(--space-2); }
+.swatchRaw, .swatchTrend { display: inline-block; width: var(--space-4); height: var(--space-0); vertical-align: middle; margin-right: var(--space-1); border-top: var(--border-width) solid var(--color-chart-raw); }
+.swatchTrend { border-top: calc(var(--border-width) * 2) solid var(--color-chart-line); }
+.empty { display: grid; place-items: center; height: var(--chart-height); color: var(--color-text-muted); font-size: var(--text-small); }

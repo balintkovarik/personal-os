@@ -1,4 +1,5 @@
-import type { Exercise, Workout } from "../data/types";
+import type { Exercise, WeightUnit, Workout, WorkoutSet } from "../data/types";
+import { distanceToText, formatDurationS, formatWeightIn } from "./units";
 
 const locale = "en-GB";
 
@@ -77,4 +78,34 @@ export function groupByMonth(workouts: Workout[]): { key: string; label: string;
     groups.set(k, [...(groups.get(k) ?? []), w]);
   }
   return [...groups.entries()].map(([key, list]) => ({ key, label: formatMonth(list[0].startedAt), workouts: list }));
+}
+
+/** "80 kg × 5", "+10 kg × 8", "1:30", "5 km in 25:00" depending on the exercise type. */
+export function formatSet(s: WorkoutSet, ex: Pick<Exercise, "type"> | undefined, unit: WeightUnit): string {
+  const w = formatWeightIn(s.weightKg, unit) || "–";
+  const r = s.reps ?? "–";
+  switch (ex?.type ?? "weight_reps") {
+    case "bodyweight_reps": return s.weightKg ? `+${w} ${unit} × ${r}` : `BW × ${r}`;
+    case "assisted_bodyweight": return s.weightKg ? `−${w} ${unit} × ${r}` : `BW × ${r}`;
+    case "reps_only": return `${r} reps`;
+    case "duration": return formatDurationS(s.durationS) || "–";
+    case "distance_duration": return `${distanceToText(s.distanceM) || "–"} km in ${formatDurationS(s.durationS) || "–"}`;
+    default: return `${w} ${unit} × ${r}`;
+  }
+}
+
+/** Compact "80×5" for one-line summaries. */
+export function formatSetShort(s: WorkoutSet, ex: Pick<Exercise, "type"> | undefined, unit: WeightUnit): string {
+  switch (ex?.type ?? "weight_reps") {
+    case "reps_only": return `${s.reps ?? "–"}`;
+    case "duration": return formatDurationS(s.durationS) || "–";
+    case "distance_duration": return `${distanceToText(s.distanceM) || "–"} km`;
+    case "bodyweight_reps": return `${s.weightKg ? "+" + formatWeightIn(s.weightKg, unit) : "BW"}×${s.reps ?? "–"}`;
+    case "assisted_bodyweight": return `${s.weightKg ? "−" + formatWeightIn(s.weightKg, unit) : "BW"}×${s.reps ?? "–"}`;
+    default: return `${formatWeightIn(s.weightKg, unit) || "–"}×${s.reps ?? "–"}`;
+  }
+}
+
+export function formatLongDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }

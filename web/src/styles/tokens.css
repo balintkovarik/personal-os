@@ -96,6 +96,14 @@
   --color-danger: light-dark(var(--red-light), var(--red-dark));
   --color-danger-subtle: color-mix(in oklch, var(--color-danger) 12%, var(--color-surface));
   --color-warning: light-dark(var(--amber-light), var(--amber-dark));
+  --color-record: var(--color-warning);
+
+  /* Charts: one series in the accent; raw values recede behind the trend line. */
+  --color-chart-line: var(--color-accent);
+  --color-chart-raw: color-mix(in oklch, var(--color-accent) 45%, var(--color-surface));
+  --color-chart-bar: var(--color-accent);
+  --color-chart-grid: var(--color-separator);
+  --color-chart-axis: var(--color-text-subtle);
 
   --shadow-raised: 0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.4)),
     0 8px 24px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.5));
@@ -119,6 +127,7 @@
 
   --control-height: var(--size-11);
   --control-height-sm: var(--size-8);
+  --number-field-width: calc(var(--size-16) * 2);
   --icon-size: var(--size-5);
   --icon-size-sm: var(--size-4);
   --tap-target: var(--size-11);
@@ -130,6 +139,14 @@
   --menu-width: calc(var(--size-16) * 4);
   --dialog-width: calc(var(--size-16) * 5);
   --set-index-size: var(--size-6);
+  --superset-bar-width: var(--size-1);
+  --chart-height: calc(var(--size-16) * 3);
+  --chart-line-width: 2;
+  --chart-raw-width: 1.5;
+  --chart-dot-radius: 4;
+  --chart-bar-radius: 4;
+  --chart-label-size: var(--font-size-xs);
+  --calendar-cell: var(--size-10);
 
   --text-family: var(--font-sans);
   --text-caption: var(--font-size-xs);

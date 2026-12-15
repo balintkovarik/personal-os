@@ -22,6 +22,14 @@ Self-hosted personal OS. Roadmap and phases: docs/roadmap.md.
 - All reads and writes go through web/src/data/repo.ts, so server sync can be added in one place.
 - Tests and screenshots use demo data only, never real exports.
 
+## Server and sync
+
+- `pos serve` (src/personal_os/api/) serves the built web app and `/api`. Login is a session cookie; mutating calls must be JSON from the same origin.
+- The web app is offline-first: Dexie holds a full copy, every write in repo.ts queues a `pending` record, and data/sync.ts pushes and pulls through `POST /api/sync`. The server decides conflicts by `updatedAt` (last write wins), and deletions are tombstones.
+- Records coming from the RepCount import get ids like `db-<n>`. The importer skips workouts edited in the app.
+- Schema changes are new files in db/migrations/; never edit an applied one.
+- Deployment: Dockerfile + compose `server` profile + Caddy; steps in docs/deploy.md.
+
 ## Session habits
 
 - Start from the current phase in docs/roadmap.md; propose a short plan before building.

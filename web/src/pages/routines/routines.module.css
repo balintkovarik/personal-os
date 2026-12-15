@@ -1,0 +1,8 @@
+.startButton { margin-bottom: var(--space-4); }
+.nameInput { width: 100%; border: none; background: transparent; padding: var(--space-0); color: var(--color-text); font-size: var(--text-body); outline: none; }
+.superset { box-shadow: inset var(--superset-bar-width) var(--space-0) var(--color-accent); }
+.supersetLabel { color: var(--color-accent); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
+.editRow { display: flex; align-items: center; gap: var(--space-1); }
+.stepRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-0); }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.gap { height: var(--space-4); }

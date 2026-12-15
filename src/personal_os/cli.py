@@ -76,6 +76,37 @@ def cmd_export(args) -> None:
     print("This file contains your personal data: keep it out of git and import it in the app under Profile > Import data.")
 
 
+def cmd_user(args) -> None:
+    import getpass
+
+    from .api.auth import hash_password
+    from .db import connect
+
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    else:
+        password = getpass.getpass(f"Password for {args.username}: ")
+    if len(password) < 12:
+        sys.exit("Use at least 12 characters.")
+    if not args.password_stdin and getpass.getpass("Again: ") != password:
+        sys.exit("The passwords do not match.")
+    with connect() as conn, conn.transaction():
+        conn.execute(
+            """insert into users (username, password_hash) values (%s, %s)
+               on conflict (username) do update set password_hash = excluded.password_hash""",
+            (args.username, hash_password(password)),
+        )
+        # A new password signs out every device.
+        conn.execute("delete from auth_sessions where user_id = (select id from users where username = %s)", (args.username,))
+    print(f"User {args.username} saved. Sign in with it in the web app.")
+
+
+def cmd_serve(args) -> None:
+    import uvicorn
+
+    uvicorn.run("personal_os.api:app", host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="*" if args.behind_proxy else "127.0.0.1")
+
+
 def _print_unmapped(unmapped: dict[str, int]) -> None:
     if not unmapped:
         print("All exercise names map to the catalog.")
@@ -109,6 +140,17 @@ def main(argv: list[str] | None = None) -> None:
     ex = sub.add_parser("export", help="export training data as JSON for the web app")
     ex.add_argument("--out", required=True, help="output file, e.g. exports/training.json (git-ignored folder)")
     ex.set_defaults(fn=cmd_export)
+
+    u = sub.add_parser("user", help="create a web app user, or set a new password (asks for it)")
+    u.add_argument("username")
+    u.add_argument("--password-stdin", action="store_true", help="read the password from standard input (for scripts)")
+    u.set_defaults(fn=cmd_user)
+
+    sv = sub.add_parser("serve", help="run the API and the built web app")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--behind-proxy", action="store_true", help="trust X-Forwarded-* headers (only behind Caddy)")
+    sv.set_defaults(fn=cmd_serve)
 
     sub.add_parser("prs", help="all-time heaviest set and best e1RM per exercise").set_defaults(fn=_report(reports.prs))
     sub.add_parser("review", help="list sets flagged for review").set_defaults(fn=_report(reports.review))

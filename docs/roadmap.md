@@ -38,9 +38,9 @@ Goal: a small, secure server in the EU that is yours, backed up, and ready to ho
 - [x] Create a new public GitHub repo `personal-os`, kept separate from the Kovarik Enterprises repos
 - [ ] Server set up with Docker, a firewall and automatic security updates
 - [ ] Private access for admin tools (e.g. Tailscale); only the app and MCP endpoints are public
-- [ ] Database running (Postgres)
+- [x] Database running (Postgres)
 - [ ] Nightly encrypted backups to separate storage, and one test restore that actually works
-- [ ] Secrets kept out of the repo
+- [x] Secrets kept out of the repo
 
 **Public from day one:**
 
@@ -49,7 +49,7 @@ Goal: a small, secure server in the EU that is yours, backed up, and ready to ho
 - [x] `.gitignore` blocks `.env`, exports, dumps, backups and uploads before the first commit
 - [x] Turn on GitHub secret scanning and push protection
 - [ ] Skills describe how to coach and analyse; they read your numbers (PRs, bodyweight, health details) from the database at run time
-- [ ] Secure defaults: login required, database never exposed to the internet
+- [x] Secure defaults: login required, database never exposed to the internet
 - [x] README says "personal project, as-is" to set support expectations
 
 **Done when:** you can wipe the server and rebuild it from the repo + backup.
@@ -75,9 +75,9 @@ Goal: years of lifting history live in your own database, clean and trustworthy.
 
 Goal: a fast logging app on your home screen that replaces RepCount in the gym. Time: 2–3 weeks, then a trial period.
 
-- [ ] Write down the must-haves before building (e.g. start session, pick exercise, log set, see last time's numbers, rest timer)
-- [ ] Build it as a web app (PWA) served from your server, with a login only you can use
-- [ ] Works offline in the gym; syncs when back online
+- [x] Write down the must-haves before building (e.g. start session, pick exercise, log set, see last time's numbers, rest timer)
+- [x] Build it as a web app (PWA) served from your server, with a login only you can use
+- [x] Works offline in the gym; syncs when back online
 - [ ] Install via Safari: Share → Add to Home Screen
 - [ ] Log every workout in both apps for 2 weeks and note what annoys you
 - [ ] Fix the top annoyances, then stop using RepCount

@@ -22,3 +22,22 @@
   border: none; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-text-on-accent); font-weight: var(--weight-semibold); }
 .resume span:first-of-type { flex: 1; text-align: left; }
 .line { display: block; }
+.selectable { grid-template-columns: auto var(--badge-size) 1fr auto; }
+.check { width: var(--icon-size); height: var(--icon-size); border-radius: var(--radius-full); border: calc(var(--border-width) * 2) solid var(--color-border); align-self: center; }
+.checked { background: var(--color-accent); border-color: var(--color-accent); }
+.bulkBar { display: flex; gap: var(--space-2); }
+.bulkBar > * { flex: 1; }
+
+.calHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.calTitle { font-weight: var(--weight-semibold); }
+.calGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-1); text-align: center; }
+.calWeekday { color: var(--color-text-subtle); font-size: var(--text-caption); }
+.calDay {
+  height: var(--calendar-cell); border: none; border-radius: var(--radius-full); background: transparent;
+  color: var(--color-text); font-variant-numeric: tabular-nums; display: grid; place-items: center;
+}
+.calOutside { color: var(--color-text-subtle); }
+.calHas { background: var(--color-accent-subtle); color: var(--color-accent); font-weight: var(--weight-semibold); }
+.calToday { box-shadow: inset var(--space-0) var(--space-0) var(--space-0) var(--border-width) var(--color-accent); }
+.calSelected { background: var(--color-accent); color: var(--color-text-on-accent); }
+.calSummary { color: var(--color-text-muted); font-size: var(--text-small); margin-top: var(--space-2); text-align: center; }

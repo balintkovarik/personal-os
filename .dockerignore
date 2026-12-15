@@ -1,0 +1,17 @@
+# Only code goes into the image: never personal data or secrets.
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!db/
+!catalog/
+!web/
+web/node_modules/
+web/dist/
+web/dev-dist/
+web/test-results/
+web/playwright-report/
+web/screenshots/
+**/__pycache__/

@@ -70,12 +70,37 @@ def test_export_matches_web_format(conn):
 
     repcount.load(conn, repcount.parse(FIXTURE), "a.csv", "x")
     data = export_training(conn)
-    assert data["format"] == "personal-os/training" and data["version"] == 1
+    assert data["format"] == "personal-os/training" and data["version"] == 2
     summer = data["workouts"][-1]
-    assert summer["startedAt"] == "2025-07-01T16:00:00Z"
+    assert summer["startedAt"] == "2025-07-01T16:00:00.000Z"
     assert [b["exerciseId"] for b in summer["blocks"]] == ["squat", "pull-up", "cable-lateral-raise"]
     assert [s["weightKg"] for s in summer["blocks"][0]["sets"]] == [100.0, 100.0, 100.0]
     assert summer["blocks"][0]["sets"][0]["rpe"] == 8.5
     assert summer["blocks"][2]["sets"][0].get("needsReview") is True
     assert {e["id"] for e in data["exercises"]} >= {"squat", "squat-pause"}
     assert next(e for e in data["exercises"] if e["id"] == "squat-pause")["variantOf"] == "squat"
+
+
+def test_migration_groups_existing_sets_into_blocks():
+    """Data imported before migration 0002 gets blocks: consecutive sets of one exercise per block."""
+    from personal_os.config import MIGRATIONS_DIR
+    from personal_os.db import connect, migrate
+
+    with connect(URL) as c:
+        c.execute("drop schema public cascade; create schema public")
+        c.execute("create table schema_migrations (version text primary key, applied_at timestamptz not null default now())")
+        c.execute((MIGRATIONS_DIR / "0001_init.sql").read_text())
+        c.execute("insert into schema_migrations values ('0001_init')")
+        c.execute("insert into exercises (slug, name, category, is_bodyweight) values ('a', 'A', 'legs', false), ('b', 'B', 'grip', true)")
+        sid = c.execute("insert into sessions (started_at, source) values (now(), 'repcount') returning id").fetchone()[0]
+        for pos, ex in enumerate(["a", "a", "b", "a"], start=1):
+            c.execute("insert into sets (session_id, exercise_id, position, weight_kg, reps) "
+                      "select %s, id, %s, 10, 5 from exercises where slug = %s", (sid, pos, ex))
+        c.commit()
+        assert migrate(c) == ["0002_app_sync"]
+        blocks = c.execute("select b.uid, b.position, e.slug, count(s.id) from blocks b join exercises e on e.id = b.exercise_id "
+                           "join sets s on s.block_id = b.id group by 1, 2, 3 order by 2").fetchall()
+        assert blocks == [(f"db-{sid}-0", 0, "a", 2), (f"db-{sid}-1", 1, "b", 1), (f"db-{sid}-2", 2, "a", 1)]
+        assert c.execute("select uid from sessions").fetchone()[0] == f"db-{sid}"
+        assert c.execute("select exercise_type from exercises where slug = 'b'").fetchone()[0] == "bodyweight_reps"
+        assert c.execute("select name from categories where id = 'grip'").fetchone()[0] == "Grip"

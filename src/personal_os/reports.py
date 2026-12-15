@@ -5,14 +5,14 @@ import psycopg
 from .config import LOCAL_TZ
 
 # Heaviest set, and best estimated 1RM (Epley, sets of 1-10 reps), per exercise.
-# Sets flagged for review are left out.
+# Warm-up sets and sets flagged for review are left out.
 PRS_SQL = """
 with clean as (
     select s.*, se.started_at, e.name as exercise, e.is_bodyweight, e.category
     from sets s
     join sessions se on se.id = s.session_id
     join exercises e on e.id = s.exercise_id
-    where not s.needs_review and s.weight_kg is not null and s.reps > 0
+    where not s.needs_review and s.set_type <> 'warmup' and s.weight_kg is not null and s.reps > 0
 ),
 heaviest as (
     select distinct on (exercise_id) exercise_id, exercise, category, is_bodyweight,
@@ -80,12 +80,12 @@ def sessions(conn: psycopg.Connection, count: int = 3, date: str | None = None) 
     """Random workouts (or all workouts on one local date), set by set, for spot-checking."""
     if date:
         ids = conn.execute(
-            "select id from sessions where (started_at at time zone %s)::date = %s::date order by started_at",
+            "select id from sessions where deleted_at is null and (started_at at time zone %s)::date = %s::date order by started_at",
             (str(LOCAL_TZ), date),
         ).fetchall()
     else:
         ids = conn.execute(
-            "select id from sessions order by random() limit %s", (count,)
+            "select id from sessions where deleted_at is null order by random() limit %s", (count,)
         ).fetchall()
     if not ids:
         return "No workouts found."

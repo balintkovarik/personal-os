@@ -22,9 +22,13 @@ export default defineConfig({
           { src: "icon.svg", sizes: "any", type: "image/svg+xml" },
         ],
       },
-      workbox: { navigateFallback: "/index.html" },
+      // The API is never cached or answered with the app shell.
+      workbox: { navigateFallback: "/index.html", navigateFallbackDenylist: [/^\/api\//] },
     }),
   ],
+  // `npm run dev` talks to `uv run pos serve` (port 8000) when it runs; without it the app is local-only.
+  server: { proxy: { "/api": { target: process.env.POS_API ?? "http://127.0.0.1:8000", changeOrigin: false } } },
+  preview: { proxy: { "/api": { target: process.env.POS_API ?? "http://127.0.0.1:8000", changeOrigin: false } } },
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],

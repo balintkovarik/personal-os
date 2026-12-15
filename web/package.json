@@ -11,7 +11,8 @@
     "lint:tokens": "node scripts/check-tokens.mjs",
     "test": "npm run lint:tokens && vitest run",
     "e2e": "playwright test",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "e2e:server": "playwright test -c playwright.server.config.ts"
   },
   "dependencies": {
     "dexie": "^4.4.7",

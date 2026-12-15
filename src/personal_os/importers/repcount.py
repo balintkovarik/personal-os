@@ -10,6 +10,7 @@ Safe to run again:
 - Each workout stores a hash of its source rows. On re-import an unchanged workout is skipped;
   a changed one (edited in RepCount) has its RepCount sets replaced in one transaction.
 - Workouts missing from a later export are reported, never deleted.
+- Workouts deleted or edited in the web app are left alone: the app's version wins.
 """
 
 import csv
@@ -191,6 +192,27 @@ class UnmappedExercises(Exception):
         super().__init__(f"{len(names)} exercise name(s) are not in catalog/exercises.toml")
 
 
+def _write_sets(conn: psycopg.Connection, session_id: int, sets: list[ParsedSet], ids: dict[str, int]) -> None:
+    """Insert sets in order; consecutive sets of the same exercise share one block."""
+    block_id, last_exercise, block_pos = None, None, -1
+    for s in sets:
+        exercise_id = ids[normalize_alias(s.exercise_name)]
+        if exercise_id != last_exercise:
+            block_pos += 1
+            block_id = conn.execute(
+                "insert into blocks (session_id, uid, position, exercise_id) values (%s, %s, %s, %s) returning id",
+                (session_id, f"db-{session_id}-{block_pos}", block_pos, exercise_id),
+            ).fetchone()[0]
+            last_exercise = exercise_id
+        conn.execute(
+            """insert into sets (session_id, block_id, exercise_id, position, weight_kg, reps, rpe, notes,
+                                 needs_review, review_reason, source)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (session_id, block_id, exercise_id, s.position, s.weight_kg, s.reps, s.rpe, s.notes,
+             s.needs_review, "; ".join(s.review_reasons) or None, SOURCE),
+        )
+
+
 def load(conn: psycopg.Connection, result: ParseResult, file_name: str, file_sha256: str) -> dict:
     """Write a parsed export in one transaction. Raises UnmappedExercises before writing anything."""
     from ..db import alias_ids
@@ -210,13 +232,19 @@ def load(conn: psycopg.Connection, result: ParseResult, file_name: str, file_sha
             (SOURCE, file_name, file_sha256),
         ).fetchone()[0]
         existing = {
-            key: (sid, h)
-            for sid, key, h in conn.execute(
-                "select id, source_key, source_hash from sessions where source = %s", (SOURCE,)
+            key: (sid, h, locked)
+            for sid, key, h, locked in conn.execute(
+                """select id, source_key, source_hash, deleted_at is not null or edited_in_app
+                   from sessions where source = %s""",
+                (SOURCE,),
             )
         }
+        stats["sessions_kept_app_version"] = 0
         for sess in result.sessions:
             found = existing.pop(sess.source_key, None)
+            if found and found[2]:
+                stats["sessions_kept_app_version"] += 1
+                continue
             if found and found[1] == sess.source_hash:
                 stats["sessions_unchanged"] += 1
                 continue
@@ -227,7 +255,7 @@ def load(conn: psycopg.Connection, result: ParseResult, file_name: str, file_sha
                        import_run_id = %s, updated_at = now() where id = %s""",
                     (sess.started_at, sess.ended_at, sess.name, sess.source_hash, run_id, session_id),
                 )
-                conn.execute("delete from sets where session_id = %s and source = %s", (session_id, SOURCE))
+                conn.execute("delete from blocks where session_id = %s", (session_id,))
                 stats["sessions_updated"] += 1
             else:
                 session_id = conn.execute(
@@ -236,17 +264,7 @@ def load(conn: psycopg.Connection, result: ParseResult, file_name: str, file_sha
                     (sess.started_at, sess.ended_at, sess.name, SOURCE, sess.source_key, sess.source_hash, run_id),
                 ).fetchone()[0]
                 stats["sessions_new"] += 1
-            with conn.cursor() as cur:
-                cur.executemany(
-                    """insert into sets (session_id, exercise_id, position, weight_kg, reps, rpe, notes,
-                                         needs_review, review_reason, source)
-                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                    [
-                        (session_id, ids[normalize_alias(s.exercise_name)], s.position, s.weight_kg, s.reps,
-                         s.rpe, s.notes, s.needs_review, "; ".join(s.review_reasons) or None, SOURCE)
-                        for s in sess.sets
-                    ],
-                )
+            _write_sets(conn, session_id, sess.sets, ids)
             stats["sets_written"] += len(sess.sets)
             stats["sets_flagged"] += sum(s.needs_review for s in sess.sets)
         stats["sessions_missing_from_file"] = sorted(existing)

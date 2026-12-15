@@ -19,12 +19,19 @@ A self-hosted personal operating system, starting with training data (lifting, r
 
 ## Status
 
-**Phase 2 done; Phase 3 (training log web app) in progress**, built locally while the server for Phase 1 is pending.
+**Phase 2 done; Phase 3 (training log web app) feature-complete and wired to the server; waiting for the VPS (Phase 1) to go live.**
 
 - Phase 2: training database, exercise list and a re-runnable RepCount importer; full history loaded and checked against RepCount
-- Phase 3, step 1–2 done: installable web app (PWA) in [web/](web/) with a token-based design system (light and dark mode) and workout logging that works offline on the device: log, workout screen, exercise picker, number keypad, set types, copy sets, rest timer, import/export
+- Phase 3: installable web app (PWA) in [web/](web/) covering RepCount's features:
+  - logging: set types (warm-up, drop, failure), RPE, notes, supersets, rest timer with sound, vibration and notification, kg or lb;
+  - routines: targets from the last time or by routine; start, repeat and save-as-routine;
+  - insights: exercise history with PR stars, charts (e1RM, weight, volume, reps and more, with trend line), records and best weight per rep count; statistics (streak, workouts, volume, bodyweight, volume by category);
+  - library: exercise and category editing, exercise types (weight, bodyweight ±, reps, time, distance), single leg/arm, variants, transfer and merge;
+  - tools and data: calculators (1RM, plates, warm-up), calendar, CSV and JSON export, import.
+- Server: FastAPI app (`pos serve`) that serves the web app and a sync API, with login (scrypt, HttpOnly session cookie, rate limiting, CSRF and CSP headers). The app is offline-first: it keeps a full copy on the device and syncs changes both ways (last write wins). The local database is migrated (schema 0002), and the importer leaves workouts edited in the app alone.
+- Deployment: Dockerfile, compose `server` profile with Caddy (HTTPS), encrypted nightly backups with a restore test. See [docs/deploy.md](docs/deploy.md).
 
-Next: routines, then exercise history, charts and records. Server sync and login come with Phase 1. See [docs/roadmap.md](docs/roadmap.md).
+Next: buy the VPS and follow [docs/deploy.md](docs/deploy.md); then two weeks of logging in both apps (Phase 3 trial). Open decisions: [docs/dontesek.md](docs/dontesek.md). See [docs/roadmap.md](docs/roadmap.md).
 
 ## Local setup
 
@@ -42,16 +49,21 @@ uv run pos sessions -n 3          # random workouts, set by set, to compare with
 uv run pos sessions --date 2025-11-10
 uv run pos review                 # sets flagged as suspicious (kept out of PRs)
 uv run pos export --out exports/training.json   # JSON for the web app (git-ignored folder)
+uv run pos user <name>            # create a login for the web app (asks for a password)
+uv run pos serve                  # API + built web app on http://127.0.0.1:8000 (build web/ first)
 ```
+
+Plain-HTTP local use needs `POS_COOKIE_SECURE=0 uv run pos serve`, otherwise the browser drops the login cookie.
 
 Web app (needs Node):
 
 ```sh
 cd web
 npm install
-npm run dev                       # http://localhost:5173; Profile > Import data to load exports/training.json
+npm run dev                       # http://localhost:5173; talks to `pos serve` on :8000 if it runs, else works on its own
 npm test                          # design-token lint + unit tests
 npx playwright install chromium && npm run e2e   # browser tests and light/dark screenshots in web/screenshots/
+POS_TEST_DATABASE_URL=... npm run e2e:server      # app + real API on a throwaway database (wipes it)
 ```
 
 Tests: `uv run pytest`. Database tests also run when `POS_TEST_DATABASE_URL` points at a throwaway database (they wipe it).

@@ -45,9 +45,9 @@ describe("workout operations", () => {
 
   it("prefills a new set from this block, else from last time's first working set", () => {
     const block = { id: "b", exerciseId: "squat", sets: [] };
-    expect(ops.nextSetValues(block, [set(40, 10, "warmup"), set(95, 5)])).toEqual({ weightKg: 95, reps: 5 });
-    expect(ops.nextSetValues({ ...block, sets: [set(100, 3)] }, [set(95, 5)])).toEqual({ weightKg: 100, reps: 3 });
-    expect(ops.nextSetValues(block, undefined)).toEqual({ weightKg: null, reps: null });
+    expect(ops.nextSetValues(block, [set(40, 10, "warmup"), set(95, 5)])).toMatchObject({ weightKg: 95, reps: 5 });
+    expect(ops.nextSetValues({ ...block, sets: [set(100, 3)] }, [set(95, 5)])).toMatchObject({ weightKg: 100, reps: 3 });
+    expect(ops.nextSetValues(block, undefined)).toMatchObject({ weightKg: null, reps: null });
   });
 
   it("repeats a workout with fresh ids and no end time", () => {
