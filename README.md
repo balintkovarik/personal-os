@@ -19,16 +19,13 @@ A self-hosted personal operating system, starting with training data (lifting, r
 
 ## Status
 
-**Phase 2: training database + RepCount import**, built and running locally while the server (Phase 1) is pending.
+**Phase 2 done** (built and running locally while the server for Phase 1 is pending).
 
-Done:
 - Database schema for training (sessions, exercises, sets), runs, meals and body metrics: kg and UTC throughout
 - Master exercise list with aliases: [catalog/exercises.toml](catalog/exercises.toml)
-- RepCount importer that can be run again without duplicates, plus reports to check the result
+- RepCount importer that can be run again without duplicates; full history loaded and checked: PRs and sample workouts match RepCount
 
-- Full RepCount history loaded into the local database; a second import writes nothing (no duplicates), and set counts and total volume match the export for every exercise
-
-Next: spot-check PRs and a few workouts against RepCount (`pos prs`, `pos sessions`). Then Phase 3 (the iPhone logger) once the server is up. See [docs/roadmap.md](docs/roadmap.md).
+Next: finish Phase 1 once the VPS is bought (server hardening, Docker, Tailscale, backups), then Phase 3, the iPhone logger. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Local setup
 
