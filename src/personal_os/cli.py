@@ -66,6 +66,16 @@ def cmd_import_repcount(args) -> None:
         print(f"{len(missing)} workout(s) in the database are not in this file (kept): {', '.join(missing[:10])}")
 
 
+def cmd_export(args) -> None:
+    from .db import connect
+    from .export import write_export
+
+    with connect() as conn:
+        n = write_export(conn, args.out)
+    print(f"Wrote {n['workouts']} workouts and {n['exercises']} exercises to {args.out}")
+    print("This file contains your personal data: keep it out of git and import it in the app under Profile > Import data.")
+
+
 def _print_unmapped(unmapped: dict[str, int]) -> None:
     if not unmapped:
         print("All exercise names map to the catalog.")
@@ -95,6 +105,10 @@ def main(argv: list[str] | None = None) -> None:
     rc.add_argument("file")
     rc.add_argument("--dry-run", action="store_true", help="parse and check only; no database needed")
     rc.set_defaults(fn=cmd_import_repcount)
+
+    ex = sub.add_parser("export", help="export training data as JSON for the web app")
+    ex.add_argument("--out", required=True, help="output file, e.g. exports/training.json (git-ignored folder)")
+    ex.set_defaults(fn=cmd_export)
 
     sub.add_parser("prs", help="all-time heaviest set and best e1RM per exercise").set_defaults(fn=_report(reports.prs))
     sub.add_parser("review", help="list sets flagged for review").set_defaults(fn=_report(reports.review))

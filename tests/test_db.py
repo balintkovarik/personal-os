@@ -63,3 +63,19 @@ def test_reports_exclude_flagged(conn):
     assert "Dumbbell Curl" not in out  # its only set is flagged (173 reps)
     assert "Squat " in out and "Pause Squat" in out
     assert "173" in reports.review(conn)
+
+
+def test_export_matches_web_format(conn):
+    from personal_os.export import export_training
+
+    repcount.load(conn, repcount.parse(FIXTURE), "a.csv", "x")
+    data = export_training(conn)
+    assert data["format"] == "personal-os/training" and data["version"] == 1
+    summer = data["workouts"][-1]
+    assert summer["startedAt"] == "2025-07-01T16:00:00Z"
+    assert [b["exerciseId"] for b in summer["blocks"]] == ["squat", "pull-up", "cable-lateral-raise"]
+    assert [s["weightKg"] for s in summer["blocks"][0]["sets"]] == [100.0, 100.0, 100.0]
+    assert summer["blocks"][0]["sets"][0]["rpe"] == 8.5
+    assert summer["blocks"][2]["sets"][0].get("needsReview") is True
+    assert {e["id"] for e in data["exercises"]} >= {"squat", "squat-pause"}
+    assert next(e for e in data["exercises"] if e["id"] == "squat-pause")["variantOf"] == "squat"

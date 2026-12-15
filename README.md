@@ -19,13 +19,12 @@ A self-hosted personal operating system, starting with training data (lifting, r
 
 ## Status
 
-**Phase 2 done** (built and running locally while the server for Phase 1 is pending).
+**Phase 2 done; Phase 3 (training log web app) in progress**, built locally while the server for Phase 1 is pending.
 
-- Database schema for training (sessions, exercises, sets), runs, meals and body metrics: kg and UTC throughout
-- Master exercise list with aliases: [catalog/exercises.toml](catalog/exercises.toml)
-- RepCount importer that can be run again without duplicates; full history loaded and checked: PRs and sample workouts match RepCount
+- Phase 2: training database, exercise list and a re-runnable RepCount importer; full history loaded and checked against RepCount
+- Phase 3, step 1–2 done: installable web app (PWA) in [web/](web/) with a token-based design system (light and dark mode) and workout logging that works offline on the device: log, workout screen, exercise picker, number keypad, set types, copy sets, rest timer, import/export
 
-Next: finish Phase 1 once the VPS is bought (server hardening, Docker, Tailscale, backups), then Phase 3, the iPhone logger. See [docs/roadmap.md](docs/roadmap.md).
+Next: routines, then exercise history, charts and records. Server sync and login come with Phase 1. See [docs/roadmap.md](docs/roadmap.md).
 
 ## Local setup
 
@@ -42,6 +41,17 @@ uv run pos prs                    # all-time heaviest set and best e1RM per exer
 uv run pos sessions -n 3          # random workouts, set by set, to compare with the app
 uv run pos sessions --date 2025-11-10
 uv run pos review                 # sets flagged as suspicious (kept out of PRs)
+uv run pos export --out exports/training.json   # JSON for the web app (git-ignored folder)
+```
+
+Web app (needs Node):
+
+```sh
+cd web
+npm install
+npm run dev                       # http://localhost:5173; Profile > Import data to load exports/training.json
+npm test                          # design-token lint + unit tests
+npx playwright install chromium && npm run e2e   # browser tests and light/dark screenshots in web/screenshots/
 ```
 
 Tests: `uv run pytest`. Database tests also run when `POS_TEST_DATABASE_URL` points at a throwaway database (they wipe it).

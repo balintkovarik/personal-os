@@ -1,0 +1,23 @@
+.keypad {
+  position: fixed; inset-inline: var(--space-0); bottom: var(--space-0); z-index: var(--z-keypad);
+  padding: var(--space-2) var(--space-page) calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: var(--color-keypad-bg);
+  box-shadow: var(--shadow-raised);
+  animation: rise var(--motion-normal);
+}
+.inner { max-width: var(--content-max-width); margin-inline: auto; display: grid; gap: var(--space-2); }
+.toolbar { display: flex; align-items: center; gap: var(--space-2); }
+.label { flex: 1; text-align: center; color: var(--color-text-muted); font-size: var(--text-small); }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.key {
+  height: var(--keypad-key-height); border: none; border-radius: var(--radius-md);
+  background: var(--color-key); color: var(--color-text);
+  font-size: var(--text-title); font-variant-numeric: tabular-nums;
+  display: grid; place-items: center;
+}
+.key:active { opacity: var(--opacity-pressed); }
+.quickKey { height: var(--control-height-sm); font-size: var(--text-body); color: var(--color-accent); }
+.key:disabled { opacity: var(--opacity-disabled); }
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+@keyframes rise { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .keypad { animation: none; } }

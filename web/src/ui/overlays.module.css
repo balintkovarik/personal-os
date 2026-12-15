@@ -1,0 +1,55 @@
+.backdrop {
+  position: fixed; inset: var(--space-0); z-index: var(--z-sheet);
+  background: var(--color-overlay);
+  animation: fade var(--motion-normal);
+}
+.sheet {
+  position: fixed; inset-inline: var(--space-0); bottom: var(--space-0); z-index: var(--z-sheet);
+  max-width: var(--content-max-width); margin-inline: auto;
+  max-height: var(--sheet-max-height); overflow-y: auto;
+  padding: var(--space-4) var(--space-page) calc(var(--space-6) + env(safe-area-inset-bottom));
+  background: var(--color-bg); border-radius: var(--radius-lg) var(--radius-lg) var(--space-0) var(--space-0);
+  box-shadow: var(--shadow-raised);
+  animation: rise var(--motion-normal);
+}
+.sheetHeader { display: grid; grid-template-columns: var(--tap-target) 1fr var(--tap-target); align-items: center; margin-bottom: var(--space-3); }
+.sheetTitle { grid-column: 2; text-align: center; font-weight: var(--weight-semibold); }
+.sheetClose { grid-column: 3; }
+.sheetBody { display: grid; gap: var(--space-4); }
+.sheetLabel { color: var(--color-text-muted); font-size: var(--text-small); margin: var(--space-0) var(--space-1) var(--space-2); }
+
+.menuBackdrop { position: fixed; inset: var(--space-0); z-index: var(--z-sheet); }
+.menu {
+  position: fixed; z-index: var(--z-sheet);
+  top: calc(env(safe-area-inset-top) + var(--tap-target) + var(--space-4)); right: var(--space-page);
+  width: var(--menu-width); padding: var(--space-1);
+  border-radius: var(--radius-lg); background: var(--color-surface-raised); box-shadow: var(--shadow-raised);
+  animation: pop var(--motion-fast);
+}
+.menuItem {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+  min-height: var(--control-height); padding: var(--space-0) var(--space-3);
+  border: none; border-radius: var(--radius-md); background: transparent; color: var(--color-text); text-align: left;
+}
+.menuItem:active { background: var(--color-surface-sunken); }
+.menuItemDanger { color: var(--color-danger); }
+.menuDivider { height: var(--border-width); margin: var(--space-1) var(--space-2); background: var(--color-separator); }
+
+.dialog {
+  position: fixed; z-index: var(--z-dialog); left: 50%; top: 50%; translate: -50% -50%;
+  width: min(var(--dialog-width), calc(100vw - var(--space-8)));
+  padding: var(--space-5); border-radius: var(--radius-lg);
+  background: var(--color-surface-raised); box-shadow: var(--shadow-raised);
+  display: grid; gap: var(--space-4); text-align: center;
+  animation: pop var(--motion-fast);
+}
+.dialogBackdrop { composes: backdrop; z-index: var(--z-dialog); }
+.dialogActions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+
+@keyframes fade { from { opacity: var(--opacity-hidden); } }
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes pop { from { opacity: var(--opacity-hidden); transform: scale(var(--scale-pop)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop, .sheet, .menu, .dialog { animation: none; }
+}

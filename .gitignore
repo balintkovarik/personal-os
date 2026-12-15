@@ -56,3 +56,12 @@ build/
 
 # --- Exceptions: synthetic test fixtures only, never real exports ---
 !tests/fixtures/*.csv
+
+# --- Web app ---
+web/node_modules/
+web/dist/
+web/dev-dist/
+web/test-results/
+web/playwright-report/
+web/screenshots/
+web/*.tsbuildinfo

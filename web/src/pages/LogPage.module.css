@@ -1,0 +1,24 @@
+.list { display: grid; gap: var(--space-2); }
+.card {
+  display: grid; grid-template-columns: var(--badge-size) 1fr auto; gap: var(--space-3); align-items: start;
+  width: 100%; padding: var(--space-3); border: none; border-radius: var(--radius-lg);
+  background: var(--color-surface); color: var(--color-text); text-align: left;
+}
+.card:active { background: var(--color-surface-sunken); }
+.badge {
+  display: grid; justify-items: center; align-content: center;
+  width: var(--badge-size); height: var(--badge-size); border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+.badgeDay { font-size: var(--text-title-sm); font-weight: var(--weight-semibold); line-height: var(--leading-tight); }
+.badgeWeekday { font-size: var(--text-caption); color: var(--color-text-muted); line-height: var(--leading-tight); }
+.name { font-weight: var(--weight-semibold); }
+.lines { margin-top: var(--space-1); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-normal); }
+.duration { color: var(--color-text-muted); font-size: var(--text-small); white-space: nowrap; }
+.active { box-shadow: inset var(--space-0) var(--space-0) var(--space-0) calc(var(--border-width) * 2) var(--color-accent); }
+.activeBadge { background: var(--color-accent-subtle); color: var(--color-accent); }
+.live { color: var(--color-accent); font-weight: var(--weight-medium); }
+.resume { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2) var(--space-3);
+  border: none; border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-text-on-accent); font-weight: var(--weight-semibold); }
+.resume span:first-of-type { flex: 1; text-align: left; }
+.line { display: block; }

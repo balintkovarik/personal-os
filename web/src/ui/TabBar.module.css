@@ -1,0 +1,16 @@
+.bar {
+  position: fixed; inset-inline: var(--space-0); bottom: var(--space-0); z-index: var(--z-tabbar);
+  padding: var(--space-2) var(--space-page) calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: color-mix(in oklch, var(--color-bg) 88%, transparent);
+  backdrop-filter: blur(var(--space-4));
+  -webkit-backdrop-filter: blur(var(--space-4));
+  box-shadow: inset var(--space-0) var(--border-width) var(--color-separator);
+}
+.inner { display: grid; grid-template-columns: repeat(4, 1fr); max-width: var(--content-max-width); margin-inline: auto; }
+.tab {
+  display: grid; justify-items: center; gap: var(--space-1);
+  padding: var(--space-1); border-radius: var(--radius-md);
+  color: var(--color-text-subtle); font-size: var(--text-caption); font-weight: var(--weight-medium); text-decoration: none;
+}
+.active { color: var(--color-accent); }
+.extra { max-width: var(--content-max-width); margin: var(--space-0) auto var(--space-2); }

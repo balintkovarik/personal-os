@@ -14,6 +14,14 @@ Self-hosted personal OS. Roadmap and phases: docs/roadmap.md.
 - Logging must stay fast. If adding data becomes a chore, simplify before adding features.
 - Skills describe how to coach and analyse; they read numbers from the database at run time, never hard-code them.
 
+## Web app (web/)
+
+- English UI text.
+- Design tokens live only in web/src/styles/tokens.css. Components use semantic tokens (--color-*, --space-*, --radius-*, --text-*), never raw colours, sizes or fonts; `npm run lint:tokens` enforces this. The accent colour comes from the single token --brand-accent.
+- Light and dark mode: each semantic colour is defined once with light-dark().
+- All reads and writes go through web/src/data/repo.ts, so server sync can be added in one place.
+- Tests and screenshots use demo data only, never real exports.
+
 ## Session habits
 
 - Start from the current phase in docs/roadmap.md; propose a short plan before building.
