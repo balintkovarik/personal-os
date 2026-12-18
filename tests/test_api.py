@@ -148,3 +148,14 @@ def test_serves_the_web_app_with_spa_fallback(tmp_path):
         assert tc.get("/../../etc/passwd").text.startswith("<!doctype")
         assert tc.get("/api/nope").status_code == 404
         assert "frame-ancestors 'none'" in tc.get("/").headers["content-security-policy"]
+
+
+def test_prefilled_flag_round_trips(client):
+    login(client)
+    w = workout()
+    w["blocks"][0]["sets"][1]["prefilled"] = True
+    got = client.post("/api/sync", json={"since": 0, "changes": [{"kind": "workout", "id": "w1", "deleted": False, "data": w}]}).json()
+    data = next(c["data"] for c in got["changes"] if c["kind"] == "workout")
+    sets = {s["id"]: s for b in data["blocks"] for s in b["sets"]}
+    assert sets["x2"]["prefilled"] is True
+    assert "prefilled" not in sets["x1"]  # unflagged sets come back without the key

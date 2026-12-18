@@ -163,13 +163,13 @@ def _workouts(conn: psycopg.Connection, sessions: list[tuple], live: list[int]) 
         block = {"id": uid, "exerciseId": slug, **_compact({"note": note, "supersetId": sup}), "sets": []}
         blocks.setdefault(sid, []).append(block)
         by_block[bid] = block
-    for bid, uid, typ, w, reps, dur, dist, rpe, notes, review in conn.execute(
-        """select block_id, uid, set_type, weight_kg, reps, duration_s, distance_m, rpe, notes, needs_review
+    for bid, uid, typ, w, reps, dur, dist, rpe, notes, review, prefilled in conn.execute(
+        """select block_id, uid, set_type, weight_kg, reps, duration_s, distance_m, rpe, notes, needs_review, prefilled
            from sets where session_id = any(%s) order by session_id, position""",
         (live,),
     ):
         item = {"id": uid, "type": typ, "weightKg": _num(w), "reps": reps,
-                **_compact({"durationS": dur, "distanceM": _num(dist), "rpe": _num(rpe), "notes": notes, "needsReview": review})}
+                **_compact({"durationS": dur, "distanceM": _num(dist), "rpe": _num(rpe), "notes": notes, "needsReview": review, "prefilled": prefilled})}
         by_block[bid]["sets"].append(item)
 
     out = []
@@ -353,12 +353,12 @@ def _put_workout(conn, id_, data, updated):
             position += 1
             conn.execute(
                 """insert into sets (session_id, block_id, exercise_id, position, uid, set_type, weight_kg, reps,
-                                     duration_s, distance_m, rpe, notes, needs_review, source)
-                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'app')""",
+                                     duration_s, distance_m, rpe, notes, needs_review, prefilled, source)
+                   values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'app')""",
                 (sid, bid, ex, position, _text(s, "id", required=True, limit=200), typ,
                  _opt_num(s, "weightKg", 0, 9999.99), _opt_num(s, "reps", 0, 100000, integer=True),
                  _opt_num(s, "durationS", 0, 10**7, integer=True), _opt_num(s, "distanceM", 0, 10**8),
-                 _opt_num(s, "rpe", 1, 10), _text(s, "notes"), bool(s.get("needsReview"))),
+                 _opt_num(s, "rpe", 1, 10), _text(s, "notes"), bool(s.get("needsReview")), bool(s.get("prefilled"))),
             )
 
 

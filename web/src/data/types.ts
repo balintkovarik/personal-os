@@ -71,6 +71,8 @@ export interface WorkoutSet {
   rpe?: number | null;
   notes?: string;
   needsReview?: boolean;
+  /** Values copied from an earlier workout and not confirmed yet; cleared when the set is edited. */
+  prefilled?: boolean;
 }
 
 export interface ExerciseBlock {

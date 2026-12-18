@@ -110,7 +110,7 @@ export function WorkoutPage() {
       : t.field === "reps" ? { reps: value === null ? null : Math.round(value) }
       : t.field === "duration" ? { durationS: textToDuration(value) }
       : { distanceM: textToDistance(value) };
-    return update((x) => ops.updateSet(x, t.blockId, t.setId, { ...patch, needsReview: false }));
+    return update((x) => ops.updateSet(x, t.blockId, t.setId, { ...patch, needsReview: false, prefilled: undefined }));
   };
   const index = editing && "setId" in editing ? targets.findIndex((t) => "setId" in t && t.setId === editing.setId && t.field === editing.field) : -1;
   const allowDecimal = editing?.field !== "reps";
@@ -154,7 +154,7 @@ export function WorkoutPage() {
         out = ops.addBlock(out, exerciseId, sid);
         const block = out.blocks.at(-1)!;
         const prev = ops.previousPerformance(workouts, exerciseId, x.startedAt);
-        out = ops.addSet(out, block.id, ops.nextSetValues(block, prev?.sets));
+        out = ops.addSet(out, block.id, ops.nextSetValues(block, prev?.sets), "normal", true);
       }
       return out;
     });
@@ -204,7 +204,7 @@ export function WorkoutPage() {
       editing={editing}
       editText={editText}
       onEditField={(setId, field) => go({ blockId: b.id, setId, field })}
-      onAddSet={() => update((x) => ops.addSet(x, b.id, ops.nextSetValues(b, previous.get(b.exerciseId)?.sets)))}
+      onAddSet={() => update((x) => ops.addSet(x, b.id, ops.nextSetValues(b, previous.get(b.exerciseId)?.sets), "normal", true))}
       onSetMenu={(setId) => { done(); setOverlay({ kind: "set", blockId: b.id, setId }); }}
       onBlockMenu={() => { done(); setOverlay({ kind: "block", blockId: b.id }); }}
       onInsight={(tab) => { done(); setOverlay({ kind: "insight", exerciseId: b.exerciseId, tab }); }}
@@ -324,8 +324,8 @@ export function WorkoutPage() {
       )}
       {overlay?.kind === "set" && openSet && (
         <SetSheet set={openSet} title="Set" onClose={() => setOverlay(null)}
-          onType={(t) => update((x) => ops.setSetType(x, overlay.blockId, overlay.setId, t))}
-          onRpe={(rpe) => update((x) => ops.updateSet(x, overlay.blockId, overlay.setId, { rpe }))}
+          onType={(t) => update((x) => ops.updateSet(x, overlay.blockId, overlay.setId, { type: t, prefilled: undefined }))}
+          onRpe={(rpe) => update((x) => ops.updateSet(x, overlay.blockId, overlay.setId, { rpe, prefilled: undefined }))}
           onCopy={(n) => update((x) => ops.copySet(x, overlay.blockId, overlay.setId, n))}
           onNotes={(n) => update((x) => ops.updateSet(x, overlay.blockId, overlay.setId, { notes: n.trim() || undefined }))}
           onDelete={() => update((x) => ops.removeSet(x, overlay.blockId, overlay.setId))} />

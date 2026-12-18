@@ -54,3 +54,25 @@ describe("routines", () => {
     expect(latest.blocks[0].sets.map((s) => s.weightKg)).toEqual([40, 105, 105]);
   });
 });
+
+describe("prefilled sets", () => {
+  const prior = wo("prior", "2026-01-01T10:00:00Z", "r1", [set(40, 10, "warmup"), set(100, 3), set(100, 3)]);
+  it("marks sets copied from last time and clears the mark when a set is edited", () => {
+    const w = ops.startRoutine(routine, [prior], new Date("2026-01-05T10:00:00Z"));
+    const sets = w.blocks[0].sets;
+    expect(sets.every((x) => x.prefilled === true)).toBe(true);
+    const edited = ops.updateSet(w, w.blocks[0].id, sets[1].id, { reps: 4, prefilled: undefined });
+    expect(edited.blocks[0].sets[1].prefilled).toBeUndefined();
+    expect(edited.blocks[0].sets[2].prefilled).toBe(true);
+  });
+  it("does not mark sets when there is nothing to copy", () => {
+    const w = ops.startRoutine(routine, [], new Date("2026-01-05T10:00:00Z"));
+    expect(w.blocks[0].sets.some((x) => x.prefilled)).toBe(false);
+  });
+  it("marks a set added by repeating the previous one", () => {
+    const w = ops.startRoutine(routine, [prior], new Date("2026-01-05T10:00:00Z"));
+    const more = ops.addSet(w, w.blocks[0].id, { weightKg: 100, reps: 3 }, "normal", true);
+    expect(more.blocks[0].sets.at(-1)?.prefilled).toBe(true);
+    expect(ops.addSet(w, w.blocks[0].id, { weightKg: 100, reps: 3 }).blocks[0].sets.at(-1)?.prefilled).toBeUndefined();
+  });
+});

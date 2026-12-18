@@ -86,8 +86,8 @@ export function ExerciseBlockCard({ block, exercise, unit, previous, prSets, edi
               const ed = isEditing(set.id, field);
               const v = ed && editText !== null ? editText : fieldText(set, field, unit, false);
               return (
-                <button key={field} type="button" data-edit={`${set.id}:${field}`} aria-label={`Set ${label} ${field === "weight" ? `weight in ${unit}` : field === "duration" ? "time in minutes" : field === "distance" ? "distance in km" : "reps"}`}
-                  className={`${s.field} ${v === "" ? s.fieldEmpty : ""} ${ed ? s.fieldEditing : ""} ${set.needsReview ? s.review : ""}`}
+                <button key={field} type="button" data-edit={`${set.id}:${field}`} aria-label={`Set ${label} ${field === "weight" ? `weight in ${unit}` : field === "duration" ? "time in minutes" : field === "distance" ? "distance in km" : "reps"}${set.prefilled ? ", from last time, not entered yet" : ""}`}
+                  className={`${s.field} ${v === "" ? s.fieldEmpty : ""} ${ed ? s.fieldEditing : ""} ${set.prefilled ? s.fieldPrefilled : ""} ${set.needsReview ? s.review : ""}`}
                   onClick={() => onEditField(set.id, field)}>
                   {v === "" ? "–" : v}
                 </button>

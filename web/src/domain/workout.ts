@@ -42,8 +42,14 @@ export function setBlockNote(w: Workout, blockId: string, note: string): Workout
 
 export type SetValues = Pick<WorkoutSet, "weightKg" | "reps" | "durationS" | "distanceM">;
 
-export function addSet(w: Workout, blockId: string, values: SetValues, type: SetType = "normal"): Workout {
-  return mapBlock(w, blockId, (b) => ({ ...b, sets: [...b.sets, { id: newId(), type, ...cleanValues(values) }] }));
+export function addSet(w: Workout, blockId: string, values: SetValues, type: SetType = "normal", prefilled = false): Workout {
+  return mapBlock(w, blockId, (b) => ({ ...b, sets: [...b.sets, { id: newId(), type, ...cleanValues(values), ...flag(values, prefilled) }] }));
+}
+
+/** Marks a set whose values were copied from earlier, so the UI can show them as not yet entered. */
+function flag(v: SetValues, prefilled: boolean): { prefilled?: true } {
+  const has = v.weightKg != null || v.reps != null || v.durationS != null || v.distanceM != null;
+  return prefilled && has ? { prefilled: true } : {};
 }
 
 function cleanValues(v: SetValues): SetValues {
@@ -98,7 +104,10 @@ export function repeatWorkout(source: Workout, now = new Date(), mode: "exact" |
         exerciseId: b.exerciseId,
         ...(b.note ? { note: b.note } : {}),
         ...(b.supersetId ? { supersetId: mapId(supersets, b.supersetId) } : {}),
-        sets: b.sets.map((s, i) => ({ id: newId(), type: s.type, ...cleanValues(prev ? valuesAt(prev, s.type, indexOfType(b.sets, i)) ?? s : s) })),
+        sets: b.sets.map((s, i) => {
+          const v = prev ? valuesAt(prev, s.type, indexOfType(b.sets, i)) ?? s : s;
+          return { id: newId(), type: s.type, ...cleanValues(v), ...flag(v, true) };
+        }),
       };
     }),
   };
@@ -213,8 +222,8 @@ export function startRoutine(r: Routine, history: Workout[], now = new Date(), m
     blocks: r.exercises.map((x) => {
       const prev = targetSets(history, x.exerciseId, fresh.startedAt, mode, r.id) ?? [];
       const sets: WorkoutSet[] = [
-        ...Array.from({ length: x.warmupSets }, (_, i) => ({ id: newId(), type: "warmup" as const, ...cleanValues(valuesAt(prev, "warmup", i) ?? EMPTY) })),
-        ...Array.from({ length: x.sets }, (_, i) => ({ id: newId(), type: "normal" as const, ...cleanValues(valuesAt(prev, "normal", i) ?? EMPTY) })),
+        ...Array.from({ length: x.warmupSets }, (_, i) => ({ id: newId(), type: "warmup" as const, ...cleanValues(valuesAt(prev, "warmup", i) ?? EMPTY), ...flag(valuesAt(prev, "warmup", i) ?? EMPTY, true) })),
+        ...Array.from({ length: x.sets }, (_, i) => ({ id: newId(), type: "normal" as const, ...cleanValues(valuesAt(prev, "normal", i) ?? EMPTY), ...flag(valuesAt(prev, "normal", i) ?? EMPTY, true) })),
       ];
       return {
         id: newId(),
@@ -236,7 +245,10 @@ export function applyTargets(w: Workout, history: Workout[], mode: TargetMode): 
     blocks: w.blocks.map((b) => {
       const prev = targetSets(history, b.exerciseId, w.startedAt, mode, w.routineId);
       if (!prev) return b;
-      return { ...b, sets: b.sets.map((s, i) => ({ ...s, ...cleanValues(valuesAt(prev, s.type, indexOfType(b.sets, i)) ?? s) })) };
+      return { ...b, sets: b.sets.map((s, i) => {
+        const v = valuesAt(prev, s.type, indexOfType(b.sets, i));
+        return { ...s, ...cleanValues(v ?? s), ...(v ? flag(v, true) : {}) };
+      }) };
     }),
   });
 }
