@@ -130,6 +130,23 @@ def changes_since(conn: psycopg.Connection, since: int, only: set[tuple[str, str
     return out
 
 
+def read_workouts(conn: psycopg.Connection, uids: list[str]) -> list[dict]:
+    """Complete workouts (blocks and sets, as the web app sees them) by id. Unknown or deleted ids are left out."""
+    rows = conn.execute(
+        """select id, uid, name, started_at, ended_at, bodyweight_kg, notes, routine_uid, updated_at, deleted_at
+           from sessions where uid = any(%s) and deleted_at is null order by started_at""",
+        (uids,),
+    ).fetchall()
+    return [c["data"] for c in _workouts(conn, rows, [r[0] for r in rows])]
+
+
+def read_routines(conn: psycopg.Connection) -> list[dict]:
+    return [
+        {**doc, "id": uid, "updatedAt": iso(updated)}
+        for uid, doc, updated in conn.execute("select uid, doc, updated_at from routines where deleted_at is null order by position, name")
+    ]
+
+
 def _tomb(kind: str, id_: str) -> dict:
     return {"kind": kind, "id": id_, "deleted": True}
 

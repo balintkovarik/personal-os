@@ -97,7 +97,7 @@ def test_migration_groups_existing_sets_into_blocks():
             c.execute("insert into sets (session_id, exercise_id, position, weight_kg, reps) "
                       "select %s, id, %s, 10, 5 from exercises where slug = %s", (sid, pos, ex))
         c.commit()
-        assert migrate(c) == ["0002_app_sync"]
+        assert migrate(c) == ["0002_app_sync", "0003_mcp_oauth"]
         blocks = c.execute("select b.uid, b.position, e.slug, count(s.id) from blocks b join exercises e on e.id = b.exercise_id "
                            "join sets s on s.block_id = b.id group by 1, 2, 3 order by 2").fetchall()
         assert blocks == [(f"db-{sid}-0", 0, "a", 2), (f"db-{sid}-1", 1, "b", 1), (f"db-{sid}-2", 2, "a", 1)]

@@ -2,6 +2,7 @@
 
 import psycopg
 
+from . import store
 from .config import LOCAL_TZ
 
 # Heaviest set, and best estimated 1RM (Epley, sets of 1-10 reps), per exercise.
@@ -46,6 +47,18 @@ def _d(ts) -> str:
 
 def _w(kg) -> str:
     return f"{kg.normalize():f}" if kg is not None else "-"
+
+
+def prs_data(conn: psycopg.Connection) -> list[dict]:
+    """Heaviest set and best estimated 1RM per exercise (see PRS_SQL), most-trained first. Weights in kg, dates UTC."""
+    out = []
+    for ex, cat, bw, sets, hw, hr, hd, e1, ew, er, ed in conn.execute(PRS_SQL).fetchall():
+        out.append({
+            "exercise": ex, "category": cat, "is_bodyweight": bw, "working_sets": sets,
+            "heaviest_set": {"weight_kg": float(hw), "reps": hr, "date": store.iso(hd)},
+            "best_e1rm": {"e1rm_kg": float(e1), "weight_kg": float(ew), "reps": er, "date": store.iso(ed)} if e1 else None,
+        })
+    return out
 
 
 def prs(conn: psycopg.Connection) -> str:

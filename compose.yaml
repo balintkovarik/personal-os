@@ -28,6 +28,9 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       POS_TZ: ${POS_TZ:-Europe/Budapest}
+      # Public address of the app, e.g. https://train.example.com. Empty = MCP server and OAuth are off.
+      POS_PUBLIC_URL: ${POS_PUBLIC_URL:-}
+      POS_MCP_EXTRA_REDIRECTS: ${POS_MCP_EXTRA_REDIRECTS:-}
     # No ports: only Caddy reaches it, over the internal network.
 
   caddy:

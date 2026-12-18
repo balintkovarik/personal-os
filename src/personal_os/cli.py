@@ -76,6 +76,34 @@ def cmd_export(args) -> None:
     print("This file contains your personal data: keep it out of git and import it in the app under Profile > Import data.")
 
 
+def revoke_connections_for_user(conn, username: str) -> None:
+    conn.execute("delete from oauth_grants where user_id = (select id from users where username = %s)", (username,))
+
+
+def cmd_connections(args) -> None:
+    from .api import oauth
+    from .db import connect
+
+    with connect() as conn:
+        rows = oauth.list_grants(conn)
+    if not rows:
+        print("No Claude connections.")
+    for gid, client, user, created, used in rows:
+        print(f"{gid:>4}  {client:<24} user={user:<12} connected {created:%Y-%m-%d %H:%M} UTC  last used {used:%Y-%m-%d %H:%M} UTC" if used
+              else f"{gid:>4}  {client:<24} user={user:<12} connected {created:%Y-%m-%d %H:%M} UTC  never used")
+
+
+def cmd_revoke(args) -> None:
+    from .api import oauth
+    from .db import connect
+
+    if not args.all and args.id is None:
+        sys.exit("Give a connection id (see `pos connections`) or --all.")
+    with connect() as conn:
+        n = oauth.revoke_grants(conn, None if args.all else args.id)
+    print(f"Revoked {n} connection(s). Their tokens stop working immediately.")
+
+
 def cmd_user(args) -> None:
     import getpass
 
@@ -96,8 +124,9 @@ def cmd_user(args) -> None:
                on conflict (username) do update set password_hash = excluded.password_hash""",
             (args.username, hash_password(password)),
         )
-        # A new password signs out every device.
+        # A new password signs out every device and ends every Claude connection.
         conn.execute("delete from auth_sessions where user_id = (select id from users where username = %s)", (args.username,))
+        revoke_connections_for_user(conn, args.username)
     print(f"User {args.username} saved. Sign in with it in the web app.")
 
 
@@ -145,6 +174,12 @@ def main(argv: list[str] | None = None) -> None:
     u.add_argument("username")
     u.add_argument("--password-stdin", action="store_true", help="read the password from standard input (for scripts)")
     u.set_defaults(fn=cmd_user)
+
+    sub.add_parser("connections", help="list apps connected through the MCP server (e.g. Claude)").set_defaults(fn=cmd_connections)
+    rv = sub.add_parser("revoke", help="revoke an MCP connection (all tokens of it stop working at once)")
+    rv.add_argument("id", nargs="?", type=int, help="connection id from `pos connections`")
+    rv.add_argument("--all", action="store_true", help="revoke every connection")
+    rv.set_defaults(fn=cmd_revoke)
 
     sv = sub.add_parser("serve", help="run the API and the built web app")
     sv.add_argument("--host", default="127.0.0.1")

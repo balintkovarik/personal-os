@@ -90,7 +90,7 @@ Goal: a fast logging app on your home screen that replaces RepCount in the gym. 
 
 Goal: you can ask Claude about your training in any chat, and log things by talking to it. Time: about a week.
 
-- [ ] Decide the first tools Claude gets (e.g. read training history, weekly summary, log a set or a meal)
+- [x] Decide the first tools Claude gets (e.g. read training history, weekly summary, log a set or a meal)
 - [ ] Reuse the MCP server template from the Business OS work where it fits
 - [ ] Public HTTPS endpoint with proper login, so claude.ai web and mobile can reach it
 - [ ] Start read-only; add write tools once reads feel reliable

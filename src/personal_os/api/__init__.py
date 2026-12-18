@@ -4,6 +4,8 @@ Run with `uv run pos serve` (or uvicorn personal_os.api:app). Settings come from
 - DATABASE_URL: Postgres connection
 - POS_WEB_DIST: folder of the built web app (default web/dist in the repo); not served if missing
 - POS_COOKIE_SECURE: "0" only for plain-http development; default sends the cookie over HTTPS only
+- POS_PUBLIC_URL: the public https address (e.g. https://train.example.com). Turns on the MCP server at /mcp (see docs/mcp.md)
+- POS_MCP_EXTRA_REDIRECTS: optional, comma-separated extra OAuth callback origins (e.g. http://localhost for MCP Inspector)
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from .. import store
 from ..config import REPO_ROOT, database_url
-from . import auth
+from . import auth, mcp, oauth
 
 COOKIE = "pos_session"
 MAX_BODY = 20 * 1024 * 1024
@@ -35,7 +37,7 @@ class SyncBody(BaseModel):
     changes: list[dict] = Field(default_factory=list, max_length=20000)
 
 
-def create_app(db_url: str | None = None, web_dist: Path | None = None) -> FastAPI:
+def create_app(db_url: str | None = None, web_dist: Path | None = None, public_url: str | None = None) -> FastAPI:
     # Autocommit, with explicit transactions where several statements belong together: a write is committed
     # before its response goes out, so the browser's next request always sees it.
     pool = ConnectionPool(db_url or database_url(), min_size=1, max_size=5, open=False, kwargs={"autocommit": True})
@@ -43,10 +45,19 @@ def create_app(db_url: str | None = None, web_dist: Path | None = None) -> FastA
     secure = os.environ.get("POS_COOKIE_SECURE", "1") != "0"
     dist = web_dist or Path(os.environ.get("POS_WEB_DIST", REPO_ROOT / "web" / "dist"))
 
+    public_url = public_url if public_url is not None else os.environ.get("POS_PUBLIC_URL", "")
+    extra = [u.strip() for u in os.environ.get("POS_MCP_EXTRA_REDIRECTS", "").split(",") if u.strip()]
+    # Without a public address there is no MCP server and no OAuth endpoint at all.
+    mcp_app, provider = mcp.build(pool, public_url, extra) if public_url else (None, None)
+
     @asynccontextmanager
     async def lifespan(_app):
         pool.open()
-        yield
+        if mcp_app is not None:
+            async with mcp_app.router.lifespan_context(mcp_app):
+                yield
+        else:
+            yield
         pool.close()
 
     app = FastAPI(title="personal-os", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -55,6 +66,11 @@ def create_app(db_url: str | None = None, web_dist: Path | None = None) -> FastA
     def conn():
         with pool.connection() as c:
             yield c
+
+    if mcp_app is not None:
+        # Added first, so it sits inside the security-header middleware below.
+        app.add_middleware(mcp.Dispatcher, sub=mcp_app)
+        oauth.add_consent_routes(app, provider, auth.check_login, throttle, conn)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):

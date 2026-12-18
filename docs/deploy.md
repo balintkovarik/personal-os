@@ -99,7 +99,11 @@ Running it again sets a new password and signs out every device.
 
    Repeat every few months.
 
-## 5. iPhone
+## 5. Claude connector (MCP, optional)
+
+To ask Claude about your training from claude.ai and the mobile app, set `POS_PUBLIC_URL=https://<DOMAIN>` in `.env`, run `pos migrate`, rebuild, and add the connector in claude.ai. Steps, revoking access and the tool list: [mcp.md](mcp.md). The Caddyfile needs no change.
+
+## 6. iPhone
 
 Open `https://<DOMAIN>` in Safari, sign in, then Share → Add to Home Screen. The app keeps a full copy on the phone, so it works offline in the gym. Changes sync on launch, every minute, and when the connection returns. Profile → Account shows the sync state.
 
@@ -111,6 +115,8 @@ docker compose --profile server up -d --build
 docker compose --profile server run --rm app pos migrate
 ```
 
+After an update that adds a migration (0003 adds the OAuth tables for the MCP server), `pos migrate` is what creates them.
+
 ## Settings the app reads
 
 | Variable | Default | Meaning |
@@ -118,4 +124,6 @@ docker compose --profile server run --rm app pos migrate
 | `DATABASE_URL` | set by compose | Postgres connection |
 | `POS_TZ` | `Europe/Budapest` | Time zone for imported timestamps that carry none |
 | `POS_COOKIE_SECURE` | `1` | Set `0` only for plain-HTTP local testing |
+| `POS_PUBLIC_URL` | empty | Public https address; turns on the MCP server at `/mcp` ([mcp.md](mcp.md)) |
+| `POS_MCP_EXTRA_REDIRECTS` | empty | Extra OAuth callback origins for testing (not for production) |
 | `POS_WEB_DIST` | `web/dist` | Built web app to serve |

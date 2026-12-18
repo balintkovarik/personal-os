@@ -28,6 +28,7 @@ Self-hosted personal OS. Roadmap and phases: docs/roadmap.md.
 - The web app is offline-first: Dexie holds a full copy, every write in repo.ts queues a `pending` record, and data/sync.ts pushes and pulls through `POST /api/sync`. The server decides conflicts by `updatedAt` (last write wins), and deletions are tombstones.
 - Records coming from the RepCount import get ids like `db-<n>`. The importer skips workouts edited in the app.
 - Schema changes are new files in db/migrations/; never edit an applied one.
+- MCP server (src/personal_os/api/mcp.py, oauth.py; docs/mcp.md): read-only tools at `/mcp`, on only when `POS_PUBLIC_URL` is set. OAuth 2.1 (PKCE, dynamic registration) runs on the same user accounts; tokens live hashed in Postgres. Tool queries go through src/personal_os/queries.py (parameterised, no client SQL). Write tools only after reads proved reliable; every new tool is read-only unless the roadmap says otherwise.
 - Deployment: Dockerfile + compose `server` profile + Caddy; steps in docs/deploy.md.
 
 ## Session habits

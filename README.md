@@ -19,7 +19,7 @@ A self-hosted personal operating system, starting with training data (lifting, r
 
 ## Status
 
-**Phase 2 done; Phase 3 (training log web app) feature-complete and wired to the server; waiting for the VPS (Phase 1) to go live.**
+**Phase 2 done; Phase 3 (training log web app) feature-complete and wired to the server; Phase 4 (MCP server) built and tested locally; waiting for the VPS (Phase 1) to go live.**
 
 - Phase 2: training database, exercise list and a re-runnable RepCount importer; full history loaded and checked against RepCount
 - Phase 3: installable web app (PWA) in [web/](web/) covering RepCount's features:
@@ -29,9 +29,10 @@ A self-hosted personal operating system, starting with training data (lifting, r
   - library: exercise and category editing, exercise types (weight, bodyweight ±, reps, time, distance), single leg/arm, variants, transfer and merge;
   - tools and data: calculators (1RM, plates, warm-up), calendar, CSV and JSON export, import.
 - Server: FastAPI app (`pos serve`) that serves the web app and a sync API, with login (scrypt, HttpOnly session cookie, rate limiting, CSRF and CSP headers). The app is offline-first: it keeps a full copy on the device and syncs changes both ways (last write wins). The local database is migrated (schema 0002), and the importer leaves workouts edited in the app alone.
+- Phase 4 (in progress): read-only MCP server at `/mcp` inside the same app, with OAuth 2.1 login for claude.ai custom connectors (8 tools: workouts, exercises, history and progress, records, weekly/monthly summaries, routines). Tested end to end with the official SDK client; not yet tried with the real claude.ai connector, which needs the deployed HTTPS address. See [docs/mcp.md](docs/mcp.md).
 - Deployment: Dockerfile, compose `server` profile with Caddy (HTTPS), encrypted nightly backups with a restore test. See [docs/deploy.md](docs/deploy.md).
 
-Next: buy the VPS and follow [docs/deploy.md](docs/deploy.md); then two weeks of logging in both apps (Phase 3 trial). Open decisions: [docs/dontesek.md](docs/dontesek.md). See [docs/roadmap.md](docs/roadmap.md).
+Next: buy the VPS and follow [docs/deploy.md](docs/deploy.md); set `POS_PUBLIC_URL` and add the connector in claude.ai ([docs/mcp.md](docs/mcp.md)), then test with real questions; later, write tools. Then two weeks of logging in both apps (Phase 3 trial). Open decisions: [docs/dontesek.md](docs/dontesek.md). See [docs/roadmap.md](docs/roadmap.md).
 
 ## Local setup
 
@@ -50,6 +51,7 @@ uv run pos sessions --date 2025-11-10
 uv run pos review                 # sets flagged as suspicious (kept out of PRs)
 uv run pos export --out exports/training.json   # JSON for the web app (git-ignored folder)
 uv run pos user <name>            # create a login for the web app (asks for a password)
+uv run pos connections            # apps connected through the MCP server; `pos revoke <id>` ends one
 uv run pos serve                  # API + built web app on http://127.0.0.1:8000 (build web/ first)
 ```
 
