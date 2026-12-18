@@ -23,7 +23,12 @@ export default defineConfig({
         ],
       },
       // The API is never cached or answered with the app shell.
-      workbox: { navigateFallback: "/index.html", navigateFallbackDenylist: [/^\/api\//] },
+      // The service worker must not answer these navigations with the app shell: they belong to the server
+      // (OAuth sign-in for the Claude connector, MCP, API).
+      workbox: {
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/oauth\//, /^\/authorize/, /^\/register/, /^\/token/, /^\/revoke/, /^\/mcp/, /^\/\.well-known\//],
+      },
     }),
   ],
   // `npm run dev` talks to `uv run pos serve` (port 8000) when it runs; without it the app is local-only.
