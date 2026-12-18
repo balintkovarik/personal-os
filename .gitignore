@@ -11,7 +11,7 @@ age-key*.txt
 *.age
 
 # --- Personal data: never commit ---
-data/
+/data/
 exports/
 imports/
 uploads/
