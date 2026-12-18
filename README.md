@@ -19,7 +19,7 @@ A self-hosted personal operating system, starting with training data (lifting, r
 
 ## Status
 
-**Phase 2 done; Phase 3 (training log web app) feature-complete and wired to the server; Phase 4 (MCP server) built and tested locally; waiting for the VPS (Phase 1) to go live.**
+**Phases 2–3 done; the app and the MCP server run on the VPS over HTTPS with the training history moved across. Left: create the login, set up off-server backups, add the claude.ai connector, then use it for a couple of weeks.**
 
 - Phase 2: training database, exercise list and a re-runnable RepCount importer; full history loaded and checked against RepCount
 - Phase 3: installable web app (PWA) in [web/](web/) covering RepCount's features:
@@ -29,7 +29,7 @@ A self-hosted personal operating system, starting with training data (lifting, r
   - library: exercise and category editing, exercise types (weight, bodyweight ±, reps, time, distance), single leg/arm, variants, transfer and merge;
   - tools and data: calculators (1RM, plates, warm-up), calendar, CSV and JSON export, import.
 - Server: FastAPI app (`pos serve`) that serves the web app and a sync API, with login (scrypt, HttpOnly session cookie, rate limiting, CSRF and CSP headers). The app is offline-first: it keeps a full copy on the device and syncs changes both ways (last write wins). The local database is migrated (schema 0002), and the importer leaves workouts edited in the app alone.
-- Phase 4 (in progress): read-only MCP server at `/mcp` inside the same app, with OAuth 2.1 login for claude.ai custom connectors (8 tools: workouts, exercises, history and progress, records, weekly/monthly summaries, routines). Tested end to end with the official SDK client; not yet tried with the real claude.ai connector, which needs the deployed HTTPS address. See [docs/mcp.md](docs/mcp.md).
+- Phase 4 (in progress): read-only MCP server at `/mcp` inside the same app, with OAuth 2.1 login for claude.ai custom connectors (8 tools: workouts, exercises, history and progress, records, weekly/monthly summaries, routines). Tested end to end with the official SDK client; deployed behind HTTPS, the real claude.ai connector is still to be tried. See [docs/mcp.md](docs/mcp.md).
 - Deployment: Dockerfile, compose `server` profile with Caddy (HTTPS), encrypted nightly backups with a restore test. See [docs/deploy.md](docs/deploy.md).
 
 Next: buy the VPS and follow [docs/deploy.md](docs/deploy.md); set `POS_PUBLIC_URL` and add the connector in claude.ai ([docs/mcp.md](docs/mcp.md)), then test with real questions; later, write tools. Then two weeks of logging in both apps (Phase 3 trial). Open decisions: [docs/dontesek.md](docs/dontesek.md). See [docs/roadmap.md](docs/roadmap.md).

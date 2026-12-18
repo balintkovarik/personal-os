@@ -36,7 +36,7 @@ Goal: a small, secure server in the EU that is yours, backed up, and ready to ho
 - [x] Decide: own VPS (e.g. Hetzner, more freedom) or managed platform (less maintenance)
 - [x] Buy a domain or pick a subdomain for personal projects
 - [x] Create a new public GitHub repo `personal-os`, kept separate from the Kovarik Enterprises repos
-- [ ] Server set up with Docker, a firewall and automatic security updates
+- [x] Server set up with Docker, a firewall and automatic security updates
 - [ ] Private access for admin tools (e.g. Tailscale); only the app and MCP endpoints are public
 - [x] Database running (Postgres)
 - [ ] Nightly encrypted backups to separate storage, and one test restore that actually works

@@ -12,19 +12,34 @@ What runs on the server: `docker compose --profile server` starts
 
 1. **(by hand)** Buy the VPS. Choose Debian, add your SSH public key, and note the IP address.
 2. **(by hand)** DNS: add an `A` record for the app's domain (e.g. `train.example.com`) pointing at the server's IP. Add an `AAAA` record too if the server has IPv6.
-3. Log in as root once, then:
+3. Log in as root once (with the SSH key), then:
 
    ```sh
-   adduser deploy && usermod -aG sudo deploy
-   mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown -R deploy: /home/deploy/.ssh
-   # /etc/ssh/sshd_config: PermitRootLogin no, PasswordAuthentication no; then: systemctl restart ssh
-   apt update && apt install -y ufw unattended-upgrades age rclone git
-   dpkg-reconfigure -plow unattended-upgrades       # automatic security updates
-   ufw default deny incoming && ufw allow OpenSSH && ufw allow 80,443/tcp && ufw allow 443/udp && ufw enable
-   curl -fsSL https://get.docker.com | sh && usermod -aG docker deploy
+   apt update && apt upgrade -y && apt install -y sudo ufw unattended-upgrades age rclone git curl ca-certificates
+   adduser --disabled-password --gecos "" deploy && usermod -aG sudo deploy
+   echo "deploy ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-deploy && chmod 440 /etc/sudoers.d/90-deploy
+   mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown -R deploy: /home/deploy/.ssh && chmod 700 /home/deploy/.ssh
    ```
 
-   Docker bypasses ufw for published ports. Only Caddy publishes ports to the world; the database port is bound to 127.0.0.1.
+   `deploy` has no password, so it can only sign in with the key; sudo is passwordless for that reason. **In a second terminal, check that `ssh deploy@<ip>` and `sudo whoami` work before locking root out.** Then, as `deploy`:
+
+   ```sh
+   # the 00- prefix makes this file win over any other drop-in
+   printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/00-hardening.conf
+   sudo sshd -t && sudo systemctl restart ssh
+   sudo ufw default deny incoming && sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw allow 443/udp && sudo ufw --force enable
+   curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker deploy
+   ```
+
+   On a 1 GB server, add swap so image builds do not run out of memory:
+
+   ```sh
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swap.conf
+   ```
+
+   Automatic security updates are on by default once `unattended-upgrades` is installed (it does not reboot by itself). Docker bypasses ufw for published ports. Only Caddy publishes ports to the world; the database port is bound to 127.0.0.1.
 
 4. **(by hand, recommended)** Install Tailscale (`curl -fsSL https://tailscale.com/install.sh | sh && tailscale up`). Once SSH over Tailscale works, close public SSH with `ufw delete allow OpenSSH` and `ufw allow in on tailscale0`.
 
@@ -74,7 +89,7 @@ docker compose --profile server run --rm app pos prs | head      # spot-check ag
 
 Alternative: import the original RepCount CSV on the server with `pos import repcount`. This loses nothing from RepCount, but it does lose any edits made in the app locally.
 
-**(by hand)** Create your login. Use at least 12 characters, and keep the password in your password manager:
+**(by hand)** Create your login **after** the data move: restoring the dump replaces every table, users included. Use at least 12 characters, and keep the password in your password manager. Run it on the server, in `/opt/personal-os` (or from your Mac with `ssh -t deploy@<server> 'cd /opt/personal-os && docker compose --profile server exec app pos user <username>'`):
 
 ```sh
 docker compose --profile server exec app pos user <username>
@@ -85,7 +100,14 @@ Running it again sets a new password and signs out every device.
 ## 4. Backups
 
 1. **(by hand)** On your Mac, run `age-keygen -o age-key.txt`. Store the private key in your password manager, then delete the file. Put the printed public key (`age1…`) in the server's `.env` as `AGE_RECIPIENT`.
-2. **(by hand, recommended)** Set up separate storage, e.g. a Hetzner Storage Box or Backblaze B2. Configure it with `rclone config` and put the remote in `.env` as `BACKUP_REMOTE`.
+2. **(by hand, recommended)** Send backups off the server, e.g. to your personal Google Drive (use a personal account, not a company one). rclone cannot open a browser on the server, so authorise on your Mac:
+
+   ```sh
+   # on the Mac (brew install rclone)
+   rclone authorize "drive" "" "" --drive-scope drive.file
+   ```
+
+   With `drive.file` rclone sees only files it created itself. Copy the token it prints, then on the server run `rclone config`: new remote named `gdrive`, type `drive`, scope `drive.file`, "Use web browser" = no, paste the token. Put the target in `.env` as `BACKUP_REMOTE=gdrive:personal-os-backups`. Other storage (B2, a Storage Box) works the same way.
 3. Run `scripts/backup.sh` once by hand. Then schedule it with `crontab -e`:
 
    ```
