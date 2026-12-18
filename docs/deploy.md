@@ -99,7 +99,7 @@ Running it again sets a new password and signs out every device.
 
 ## 4. Backups
 
-1. **(by hand)** On your Mac, run `age-keygen -o age-key.txt`. Store the private key in your password manager, then delete the file. Put the printed public key (`age1…`) in the server's `.env` as `AGE_RECIPIENT`.
+1. **(by hand)** On your Mac, run `age-keygen -o age-key.txt` (use `age-keygen -pq` for a post-quantum key; that needs age 1.3 or newer, and Debian's packaged age is older, so install the release binary from github.com/FiloSottile/age on the server instead of `apt install age`). Store the private key in your password manager, then delete the file. Put the printed public key (`age1…`) in the server's `.env` as `AGE_RECIPIENT`.
 2. **(by hand, recommended)** Send backups off the server, e.g. to your personal Google Drive (use a personal account, not a company one). rclone cannot open a browser on the server, so authorise on your Mac:
 
    ```sh
@@ -108,9 +108,10 @@ Running it again sets a new password and signs out every device.
    ```
 
    With `drive.file` rclone sees only files it created itself. Copy the token it prints, then on the server run `rclone config`: new remote named `gdrive`, type `drive`, scope `drive.file`, "Use web browser" = no, paste the token. Put the target in `.env` as `BACKUP_REMOTE=gdrive:personal-os-backups`. Other storage (B2, a Storage Box) works the same way.
-3. Run `scripts/backup.sh` once by hand. Then schedule it with `crontab -e`:
+3. Create the backup folder once (`sudo mkdir -p /var/backups/personal-os && sudo chown deploy: /var/backups/personal-os`) and run `scripts/backup.sh` by hand. Then schedule it with `crontab -e`:
 
    ```
+   PATH=/usr/local/bin:/usr/bin:/bin
    15 3 * * * cd /opt/personal-os && scripts/backup.sh >> /home/deploy/backup.log 2>&1
    ```
 
