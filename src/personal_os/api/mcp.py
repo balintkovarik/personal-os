@@ -6,6 +6,7 @@ personal_os.queries. Stateless JSON responses: no session state, so a restart ne
 nothing needs streaming through the proxy.
 """
 
+import json
 import time
 from collections import defaultdict, deque
 from typing import Annotated, Any, Callable, Literal
@@ -23,11 +24,12 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 from urllib.parse import urlparse
 
-from .. import queries
+from .. import queries, writes
 from . import oauth
 
-MAX_BODY = 64 * 1024  # tool arguments are tiny
+MAX_BODY = 256 * 1024  # a batch of 25 workouts fits comfortably
 TOOL_CALLS_PER_MINUTE = 60
+WRITE_CALLS_PER_MINUTE = 10  # on top of the shared limit above
 
 # Paths the MCP/OAuth app answers; everything else belongs to the web app and /api.
 MCP_PATHS = {
@@ -87,21 +89,25 @@ def build(pool: ConnectionPool, public_url: str, extra_redirects: list[str]) -> 
     provider = oauth.Provider(pool, public_url, extra_redirects)
     host = urlparse(public_url)
     calls = Window()
+    writes_window = Window()
 
     server = MCPServer(
         "personal-os",
         instructions=(
-            "Read-only access to one person's strength-training log: workouts, sets, exercises, personal records, "
-            "routines and weekly/monthly totals. All weights are in kg and all timestamps are UTC. Start with "
-            "list_workouts, list_exercises or get_training_summary; use the ids they return in the other tools. "
-            "Exercises can be given by id or by name."
+            "One person's strength-training log: workouts, sets, exercises, personal records, routines and weekly/monthly "
+            "totals. All weights are in kg and all timestamps are UTC. Start with list_workouts, list_exercises or "
+            "get_training_summary; use the ids they return in the other tools. Exercises can be given by id or by name. "
+            "The create_*, update_*, delete_* tools change the data and need write access (the user grants it when connecting). "
+            "For any bulk upload: call the create tool with dry_run=true first, show the user the summary (dates, resolved "
+            "exercise names, set counts) and only then repeat the call with dry_run=false. Never guess an exercise: when a "
+            "name is unknown or ambiguous, ask the user, and use create_exercise only if they want a new one."
         ),
         auth_server_provider=provider,
         auth=AuthSettings(
             issuer_url=public_url,
             resource_server_url=public_url + "/mcp",
             validate_token_resource=False,  # one resource; the provider only issues tokens for it
-            client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=[oauth.SCOPE], default_scopes=[oauth.SCOPE]),
+            client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=oauth.ALL_SCOPES, default_scopes=[oauth.SCOPE]),
             revocation_options=RevocationOptions(enabled=True),
         ),
     )
@@ -121,6 +127,34 @@ def build(pool: ConnectionPool, public_url: str, extra_redirects: list[str]) -> 
 
         try:
             return await anyio.to_thread.run_sync(run)
+        except (queries.NotFound, ValueError) as e:
+            raise ToolError(str(e)) from None
+
+    async def write(fn: Callable[..., Any], *args: Any) -> Any:
+        """Run a write on a pooled connection (the function manages its own transaction and the sync lock).
+
+        Needs the training:write scope, counts against the shared per-connection limit and a lower write limit.
+        """
+        token = get_access_token()
+        if not token or oauth.WRITE_SCOPE not in token.scopes:
+            raise ToolError(
+                "This connection has read-only access, so it cannot create, change or delete data. To allow that, remove this "
+                "connector in claude.ai and add it again, then choose 'read and write' on the sign-in page. "
+                "Tell the user this; do not retry.")
+        key = f"{token.client_id}|{token.subject}"
+        if not calls.hit(key, TOOL_CALLS_PER_MINUTE, 60):
+            raise ToolError("Rate limit reached (60 calls per minute). Wait a moment and try again.")
+        if not writes_window.hit(key, WRITE_CALLS_PER_MINUTE, 60):
+            raise ToolError(f"Write limit reached ({WRITE_CALLS_PER_MINUTE} write calls per minute). Wait a minute and send bigger batches (up to 25 per call).")
+
+        def run():
+            with pool.connection() as conn:
+                return fn(conn, *args)
+
+        try:
+            return await anyio.to_thread.run_sync(run)
+        except writes.Rejected as e:
+            raise ToolError(json.dumps({"written": False, "errors": e.errors}, ensure_ascii=False)) from None
         except (queries.NotFound, ValueError) as e:
             raise ToolError(str(e)) from None
 
@@ -203,6 +237,103 @@ def build(pool: ConnectionPool, public_url: str, extra_redirects: list[str]) -> 
     async def list_routines() -> dict[str, Any]:
         """List the saved workout routines (templates) with their planned exercises, sets and rep targets."""
         return await read(queries.routines)
+
+    # --- Write tools (need the training:write scope) ----------------------------------------------
+
+    additive = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
+    replacing = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    removing = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False)
+    DryRun = Annotated[bool, Field(description="true = validate and return what WOULD be written, write nothing. Always do this first for bulk uploads and show the user the result.")]
+    AllowDuplicate = Annotated[bool, Field(description="Add even if an identical record already exists. Leave false unless the user really wants a second copy.")]
+    Confirm = Annotated[bool, Field(description="Must be true. Set it only after the user has agreed to the deletion.")]
+
+    @server.tool(annotations=additive)
+    async def create_workouts(
+        workouts: Annotated[list[writes.WorkoutIn], Field(min_length=1, max_length=writes.MAX_WORKOUTS_PER_CALL, description="1-25 workouts.")],
+        dry_run: DryRun = False, allow_duplicate: AllowDuplicate = False,
+    ) -> dict[str, Any]:
+        """Create logged workouts (past sessions) that then appear in the web app. Requires write access.
+
+        WORKFLOW for uploading data from notes, spreadsheets or a message: (1) parse the data, (2) call this with dry_run=true
+        and show the user the summary it returns (dates, how each exercise name was resolved, set counts, volume), (3) after the
+        user agrees call again with dry_run=false. Up to 25 workouts per call; send the same `key` per workout so a retry never
+        duplicates it. The whole call is all-or-nothing: one bad item rejects everything and nothing is written.
+
+        Each workout: started_at (UTC ISO; a bare date means 12:00 UTC), ended_at or duration_minutes, optional name, notes,
+        bodyweight_kg, and exercises, each with sets (reps, weight_kg, optional rpe, type normal/warmup/drop/failure,
+        duration_s/distance_m for timed or distance exercises). All weights in kg, all times UTC. Convert pounds to kg first.
+
+        EXERCISE NAMES are matched against the catalog and aliases ignoring case, accents and punctuation. An unknown or ambiguous
+        name is rejected with candidates, never guessed: pick a candidate (resend its exact name or id), or, if none fits, ask the
+        user whether to add a new exercise and then call create_exercise. Use list_exercises to look names up beforehand.
+        Identical workouts (same start time and sets) already stored are skipped and reported unless allow_duplicate is true."""
+        return await write(writes.create_workouts, [w.model_dump() for w in workouts], dry_run, allow_duplicate)
+
+    @server.tool(annotations=replacing)
+    async def update_workout(
+        workout_id: Annotated[str, Field(min_length=1, max_length=200, description="A workout id from list_workouts.")],
+        workout: writes.WorkoutBody, dry_run: DryRun = False,
+    ) -> dict[str, Any]:
+        """Replace a workout entirely (date, name, notes and every exercise and set) with the given content. Requires write access.
+        Send the COMPLETE new workout, not just the change: call get_workout first, apply the user's edit, and send it all.
+        Workouts imported from RepCount cannot be changed here (only ones logged in the app or created through this connector).
+        Use dry_run=true to preview. Exercise names are matched as in create_workouts."""
+        return await write(writes.update_workout, workout_id, workout.model_dump(), dry_run)
+
+    @server.tool(annotations=removing)
+    async def delete_workout(
+        workout_id: Annotated[str, Field(min_length=1, max_length=200, description="A workout id from list_workouts.")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
+        """Delete one workout permanently. Requires write access. Without confirm=true nothing happens and you get a description
+        of what would be deleted: tell the user, and only after they agree call again with confirm=true. Workouts imported from
+        RepCount cannot be deleted here."""
+        return await write(writes.delete_workout, workout_id, confirm)
+
+    @server.tool(annotations=additive)
+    async def create_routines(
+        routines: Annotated[list[writes.RoutineIn], Field(min_length=1, max_length=writes.MAX_ROUTINES_PER_CALL, description="1-25 routines.")],
+        dry_run: DryRun = False, allow_duplicate: AllowDuplicate = False,
+    ) -> dict[str, Any]:
+        """Create workout routines (templates) that appear in the web app. Requires write access. Each routine has a name, optional
+        notes and exercises with planned working sets and warm-up sets. The app stores no per-set rep or weight targets in a routine
+        (it prefills from the latest workout), so put such targets in the exercise note. Same workflow as create_workouts: dry_run=true
+        first, show the user, then dry_run=false; use `key` for idempotency; exercise names are matched, never guessed (see
+        create_workouts); all-or-nothing. A routine with the same name and exercises as an existing one is skipped unless allow_duplicate."""
+        return await write(writes.create_routines, [r.model_dump() for r in routines], dry_run, allow_duplicate)
+
+    @server.tool(annotations=replacing)
+    async def update_routine(
+        routine_id: Annotated[str, Field(min_length=1, max_length=200, description="A routine id from list_routines.")],
+        routine: writes.RoutineBody, dry_run: DryRun = False,
+    ) -> dict[str, Any]:
+        """Replace a routine entirely with the given content (send the complete new routine; use list_routines first). Requires write
+        access. Use dry_run=true to preview. Exercise names are matched as in create_workouts."""
+        return await write(writes.update_routine, routine_id, routine.model_dump(), dry_run)
+
+    @server.tool(annotations=removing)
+    async def delete_routine(
+        routine_id: Annotated[str, Field(min_length=1, max_length=200, description="A routine id from list_routines.")],
+        confirm: Confirm = False,
+    ) -> dict[str, Any]:
+        """Delete one routine permanently. Requires write access. Without confirm=true nothing happens and you get a description of
+        what would be deleted: tell the user, and only after they agree call again with confirm=true."""
+        return await write(writes.delete_routine, routine_id, confirm)
+
+    @server.tool(annotations=additive)
+    async def create_exercise(
+        name: Annotated[str, Field(min_length=1, max_length=200, description="e.g. 'Landmine Press'.")],
+        category: Annotated[str, Field(min_length=1, max_length=50, description="legs, back, chest, shoulders, triceps, biceps, abs, full-body, cardio, other (or a custom category).")],
+        type: Annotated[Literal["weight_reps", "bodyweight_reps", "assisted_bodyweight", "reps_only", "duration", "distance_duration"],
+                        Field(description="What a set records: weight_reps (load+reps), bodyweight_reps (added load+reps), assisted_bodyweight, reps_only, duration (time only), distance_duration (cardio).")] = "weight_reps",
+        unilateral: Annotated[bool, Field(description="Single arm or single leg.")] = False,
+        notes: Annotated[str | None, Field(max_length=1000)] = None,
+        dry_run: DryRun = False,
+    ) -> dict[str, Any]:
+        """Add a new custom exercise to the library. Requires write access. Use ONLY when create_workouts / create_routines rejected a
+        name as unknown and the user confirmed they want a new exercise (never to work around an ambiguous name: pick the right
+        existing one instead). It refuses names that already exist and lists similar existing exercises."""
+        return await write(writes.create_exercise, name, category, type, unilateral, notes, dry_run)
 
     sub = server.streamable_http_app(
         json_response=True, stateless_http=True, max_request_body_size=MAX_BODY,

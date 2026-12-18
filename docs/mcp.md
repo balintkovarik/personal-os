@@ -1,6 +1,6 @@
-# MCP server: ask Claude about your training
+# MCP server: ask Claude about your training, and let it log it
 
-`pos serve` also runs a remote, **read-only** [MCP](https://modelcontextprotocol.io) server at `https://<your domain>/mcp`. Add it to claude.ai as a custom connector, and Claude (web, desktop and the mobile app) can answer questions about your workouts, lifts and records from your own database. It cannot change any data.
+`pos serve` also runs a remote [MCP](https://modelcontextprotocol.io) server at `https://<your domain>/mcp`. Add it to claude.ai as a custom connector, and Claude (web, desktop and the mobile app) can answer questions about your workouts, lifts and records from your own database. With **write access** (your choice when you connect) it can also create, change and delete workouts and routines, for example to upload your existing training from notes or a spreadsheet. Read-only is the default for connections made before write access existed.
 
 It runs inside the existing app: no extra service, no extra port. Caddy needs no change (see "Proxy" below).
 
@@ -31,7 +31,7 @@ It runs inside the existing app: no extra service, no extra port. Caddy needs no
 - URL: `https://<your domain>/mcp`.
 - Leave the advanced OAuth fields empty: the app registers itself.
 
-Claude then opens a sign-in page on your domain. It names the app asking for access and says it is read-only. Enter your personal-os username and password (the same as for the web app) and press "Sign in and approve". Afterwards the connector should be available in claude.ai on the web and in the mobile app too (connectors are tied to your account; check the mobile app after adding it). In a chat, enable the connector from the tools menu and ask, for example:
+Claude then opens a sign-in page on your domain. It names the app asking for access and says what it may do. If Claude asks for write access the page says so plainly (it can "create, change and delete your workouts and routines" and add exercises) and offers two buttons: "Sign in, read and write" or "Sign in, read only". Enter your personal-os username and password (the same as for the web app) and press the one you want. Afterwards the connector should be available in claude.ai on the web and in the mobile app too (connectors are tied to your account; check the mobile app after adding it). In a chat, enable the connector from the tools menu and ask, for example:
 
 - "How has my squat moved in the last 6 months?"
 - "What did I train last week, and how much volume per muscle group?"
@@ -39,12 +39,43 @@ Claude then opens a sign-in page on your domain. It names the app asking for acc
 
 Plans and availability of custom connectors depend on your Claude plan; if "Add custom connector" is missing, check Anthropic's current documentation for your plan.
 
+## Write access
+
+The connection has one of two scopes, chosen by you on the sign-in page: `training:read` (the 8 read tools) or `training:read training:write` (plus the write tools below). A read-only connection that calls a write tool gets a clear refusal telling it to ask you to reconnect.
+
+**Existing connections stay read-only.** To turn writing on, remove the connector in claude.ai, add it again, and press "Sign in, read and write". (Optionally run `pos connections` first: it shows `read-only` or `read+write` for each connection; `pos revoke <id>` ends the old one.) A token refresh never widens access, only a new approval does.
+
+### Upload workflow (what Claude is told to do)
+
+1. Claude parses your notes, spreadsheet or message (it converts pounds to kg and local times to UTC).
+2. It calls `create_workouts` with `dry_run: true` and shows you the summary: each workout's date, the exercise names as they were resolved, set counts and volume, plus anything it skipped as a duplicate.
+3. If a name is unknown or ambiguous it stops and asks you. Only if you want a new exercise does it call `create_exercise`.
+4. After you agree it repeats the call with `dry_run: false`. The records reach the web app at its next sync, indistinguishable from ones logged there.
+
+Example prompts:
+
+- "Here are my last 3 workouts from my notes: ... Upload them. Show me a summary first."
+- "Turn this spreadsheet of my 5/3/1 program into routines."
+- "Change the squat sets in my workout from 2 March to 3x5 at 105 kg."
+- "Delete the duplicate workout from 4 March." (Claude must ask you first and passes `confirm: true`.)
+
+### How writes behave
+
+- **All or nothing.** Every item is validated first; one bad item rejects the whole call with a per-item error and nothing is written. A real write is one database transaction.
+- **Same path as the app.** Records are stored through the same code as `POST /api/sync` (source `app`, fresh `updatedAt`, new change number, tombstones for deletions) and hold the same advisory lock, so a write waits for a sync in progress and the web app gets it at its next pull by cursor. Nothing is stored in a separate format.
+- **No duplicates.** Send a `key` per workout or routine: the id becomes `mcp-<hash of key>`, so re-sending the same batch creates nothing new. Without a key, a workout with the same start time and exactly the same sets as an existing one is skipped (and reported) unless `allow_duplicate: true`. A key used by a workout you deleted is refused.
+- **Exercise names are never guessed.** They are matched against names, ids and aliases ignoring case, accents and punctuation (exact, then same words in another order or singular/plural, then a near-identical spelling). The dry run shows `match: exact` or `close` for each. Unknown or ambiguous names come back as an error with candidates.
+- **RepCount history is protected.** `update_workout` and `delete_workout` refuse workouts from the RepCount import (ids `db-<n>`). The web app does let you edit those, but Claude working from a chat is a worse place to lose imported history, so edit or delete them in the app. Workouts created in the app or through this connector, and all routines, can be changed.
+- **Limits.** 25 workouts or routines per call, at most 40 exercises and 60 sets per exercise, reps up to 1000, weights up to 1000 kg, RPE 1-10, dates between 2000-01-01 and tomorrow, a workout at most 24 hours. A workout needs `ended_at` or `duration_minutes` (without an end the app shows it as in progress).
+- **Routines hold no rep or weight targets** in the app (it prefills from your latest workout), so a routine carries exercises, planned sets, warm-up sets, notes and the "latest / by routine" mode. Claude puts targets such as "5x5 at 80 kg" in the exercise note.
+- **Rate limits.** Write calls count against the 60 calls per minute limit and also have their own limit of 10 write calls per minute per connection.
+
 ## Revoke access
 
 On the server (or anywhere with `DATABASE_URL` set):
 
 ```sh
-docker compose --profile server exec app pos connections      # list: id, app, user, last used
+docker compose --profile server exec app pos connections      # list: id, app, user, read-only or read+write, last used
 docker compose --profile server exec app pos revoke 3         # end one connection
 docker compose --profile server exec app pos revoke --all     # end all of them
 ```
@@ -64,7 +95,7 @@ Tokens stop working immediately. Also:
 
 ## Tools
 
-All read-only. Weights are in kg, timestamps in UTC (ISO 8601). A "working set" is a set that is not a warm-up and not flagged for review; records, volume and estimated 1RM (Epley: weight x (1 + reps / 30), sets of 1-10 reps) only count those. Lists are paged with `limit` and `offset`; limits are capped (at most 100 items). Dates are ISO (`2026-03-01`, or `2026-03-01T08:00:00Z`; no zone means UTC; an end date covers the whole day).
+Weights are in kg, timestamps in UTC (ISO 8601). A "working set" is a set that is not a warm-up and not flagged for review; records, volume and estimated 1RM (Epley: weight x (1 + reps / 30), sets of 1-10 reps) only count those. Lists are paged with `limit` and `offset`; limits are capped (at most 100 items). Dates are ISO (`2026-03-01`, or `2026-03-01T08:00:00Z`; no zone means UTC; an end date covers the whole day).
 
 | Tool | What it returns |
 |---|---|
@@ -77,7 +108,16 @@ All read-only. Weights are in kg, timestamps in UTC (ISO 8601). A "working set" 
 | `get_training_summary` | Weekly or monthly totals: workouts, training days, minutes, sets, reps, volume, exercises and sets per muscle group. |
 | `list_routines` | Saved routines with their planned exercises. |
 
-Write tools (logging a set or a meal by talking to Claude) are not part of this phase.
+Write tools (need write access; `dry_run: true` previews without writing; `confirm: true` is required to delete):
+
+| Tool | What it does |
+|---|---|
+| `create_workouts` | Create 1-25 workouts (`started_at` UTC, `ended_at` or `duration_minutes`, name, notes, bodyweight, exercises with sets: reps, `weight_kg`, rpe, type `normal`/`warmup`/`drop`/`failure`, `duration_s`, `distance_m`, notes, superset label), each with an optional `key`. |
+| `update_workout` | Replace one workout (by id) with a complete new version. |
+| `delete_workout` | Delete one workout (tombstone) after `confirm: true`. |
+| `create_routines` | Create 1-25 routines: name, notes, mode, exercises with planned sets, warm-up sets, note, superset label; optional `key`. |
+| `update_routine` / `delete_routine` | Replace / delete a routine by id (delete needs `confirm: true`). |
+| `create_exercise` | Add a custom exercise (name, category, type, single-limb flag). Only after you agreed to a new exercise; refuses names that already exist. |
 
 ## How it works and what protects it
 
@@ -86,7 +126,7 @@ Write tools (logging a set or a meal by talking to Claude) are not part of this 
 - Every `/mcp` request needs a valid bearer token, otherwise `401` with a `WWW-Authenticate` header.
 - Tokens: access tokens last 1 hour, refresh tokens 30 days and rotate on every use. Authorization codes last 10 minutes and work once. Codes, access tokens and refresh tokens are stored only as SHA-256 hashes in Postgres (tables from migration 0003); a leaked dump cannot be replayed. Revoking either token of a connection ends the whole connection. Client secrets (which only identify the app, never you) are kept as issued, because the SDK compares them directly.
 - Redirects: a client can register only `https://claude.ai/...` or `https://claude.com/...` callbacks (plus whatever `POS_MCP_EXTRA_REDIRECTS` lists); `/authorize` accepts only a redirect URI the client registered. Registration is open (clients cannot know your server in advance) but capped: at most 100 clients, unused ones are deleted after a day, and 10 registrations per hour per address.
-- Tools: every query is parameterised, with no SQL or free-form filter taken from Claude. Inputs have length and range limits, request bodies are capped at 64 KiB, each query runs in a read-only transaction, and a connection may make 60 tool calls per minute.
+- Tools: every query is parameterised, with no SQL or free-form filter taken from Claude. Inputs have length and range limits, request bodies are capped at 256 KiB, each read runs in a read-only transaction, and a connection may make 60 tool calls per minute (10 for writes). Write tools check the `training:write` scope on every call, validate everything before writing, and run in one transaction under the sync lock.
 - Host and Origin headers are checked (DNS rebinding protection) against `POS_PUBLIC_URL`.
 - Logs never contain tokens or passwords. The access log does show request paths, which for the sign-in page include a short-lived, single-use request id.
 
@@ -96,4 +136,4 @@ The shipped Caddyfile works unchanged: responses are plain JSON (no server-sent 
 
 ## Not covered
 
-Not verified against the real claude.ai connector flow (it needs the deployed HTTPS address). The OAuth flow and the tools are tested with the official SDK's OAuth client and in `tests/test_mcp.py`.
+Not verified against the real claude.ai connector flow (it needs the deployed HTTPS address), including which scopes claude.ai actually requests (the sign-in page offers the choice whether or not it asks for write). The OAuth flow, the read and write tools, and the sync round trip are tested in `tests/test_mcp.py`; the web side in `web/tests/repo.test.ts`. Deploying this needs no migration: `docker compose --profile server up -d --build`.

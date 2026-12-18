@@ -34,6 +34,8 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 SCOPE = "training:read"
+WRITE_SCOPE = "training:write"  # create, change and delete workouts, routines and custom exercises
+ALL_SCOPES = [SCOPE, WRITE_SCOPE]
 ACCESS_TTL = 3600  # 1 hour
 REFRESH_TTL = 30 * 86400  # 30 days, renewed on every refresh
 CODE_TTL = 600
@@ -99,7 +101,13 @@ class Provider:
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         row = await self._run(self._db, lambda c: c.execute("select info from oauth_clients where client_id = %s", (client_id[:100],)).fetchone())
-        return OAuthClientInformationFull.model_validate(row[0]) if row else None
+        if not row:
+            return None
+        info = OAuthClientInformationFull.model_validate(row[0])
+        # Clients registered before write access existed know only training:read. Letting every client ask for either
+        # scope is safe: what is granted is decided by the user on the consent page, never by the client.
+        info.scope = " ".join(ALL_SCOPES)
+        return info
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         uris = [str(u) for u in client_info.redirect_uris or []]
@@ -135,6 +143,7 @@ class Provider:
         data = {
             "state": params.state, "code_challenge": params.code_challenge, "redirect_uri": str(params.redirect_uri),
             "explicit": params.redirect_uri_provided_explicitly, "resource": params.resource,
+            "scopes": params.scopes,  # what the app asked for (None = unspecified); the user's choice is stored at finish()
         }
 
         def store(c):
@@ -167,8 +176,10 @@ class Provider:
         row = self._db(read)
         return {"params": row[0], "client": row[1]} if row else None
 
-    def finish(self, req: str, user_id: int | None) -> str | None:
+    def finish(self, req: str, user_id: int | None, write: bool = False) -> str | None:
         """Complete a pending request: with a user_id issue a code, with None report access_denied.
+
+        `write` is what the user approved: read-only (False) or read and write (True).
 
         Returns the URL to send the browser to, or None if the request is gone. A request can be finished once.
         """
@@ -184,6 +195,7 @@ class Provider:
                 if user_id is None:
                     return construct_redirect_uri(p["redirect_uri"], error="access_denied", state=p["state"])
                 code = new_secret()
+                p = {**p, "scopes": ALL_SCOPES if write else [SCOPE]}
                 c.execute(
                     "insert into oauth_codes (code_hash, client_id, user_id, params, expires_at) values (%s, %s, %s, %s, now() + make_interval(secs => %s))",
                     (digest(code), client_id, user_id, Jsonb(p), CODE_TTL),
@@ -206,18 +218,18 @@ class Provider:
             return None
         p = row[2]
         return AuthorizationCode(
-            code=authorization_code, scopes=[SCOPE], expires_at=float(row[3]), client_id=row[0], code_challenge=p["code_challenge"],
+            code=authorization_code, scopes=p.get("scopes") or [SCOPE], expires_at=float(row[3]), client_id=row[0], code_challenge=p["code_challenge"],
             redirect_uri=p["redirect_uri"], redirect_uri_provided_explicitly=p["explicit"], resource=p.get("resource"), subject=str(row[1]),
         )
 
-    def _issue(self, c, grant_id: int) -> OAuthToken:
+    def _issue(self, c, grant_id: int, scopes: str) -> OAuthToken:
         access, refresh = new_secret(), new_secret()
         for token, kind, ttl in ((access, "access", ACCESS_TTL), (refresh, "refresh", REFRESH_TTL)):
             c.execute(
                 "insert into oauth_tokens (token_hash, kind, grant_id, expires_at) values (%s, %s, %s, now() + make_interval(secs => %s))",
                 (digest(token), kind, grant_id, ttl),
             )
-        return OAuthToken(access_token=access, expires_in=ACCESS_TTL, scope=SCOPE, refresh_token=refresh)
+        return OAuthToken(access_token=access, expires_in=ACCESS_TTL, scope=scopes, refresh_token=refresh)
 
     async def exchange_authorization_code(self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode) -> OAuthToken:
         def run(c):
@@ -231,9 +243,9 @@ class Provider:
                     raise TokenError("invalid_grant", "authorization code does not exist")
                 grant_id = c.execute(
                     "insert into oauth_grants (client_id, user_id, scopes, resource) values (%s, %s, %s, %s) returning id",
-                    (client.client_id, row[0], SCOPE, authorization_code.resource),
+                    (client.client_id, row[0], " ".join(authorization_code.scopes), authorization_code.resource),
                 ).fetchone()[0]
-                return self._issue(c, grant_id)
+                return self._issue(c, grant_id, " ".join(authorization_code.scopes))
 
         return await self._run(self._db, run)
 
@@ -262,7 +274,9 @@ class Provider:
                 if not row:
                     raise TokenError("invalid_grant", "refresh token does not exist")
                 c.execute("delete from oauth_tokens where grant_id = %s and kind = 'access'", (row[0],))
-                new = self._issue(c, row[0])
+                # A refresh never widens access: the grant keeps the scopes the user approved.
+                scopes = c.execute("select scopes from oauth_grants where id = %s", (row[0],)).fetchone()[0]
+                new = self._issue(c, row[0], scopes)
                 self._gc(c)  # after issuing: a grant with no tokens left is garbage, and this one just got new ones
                 return new
 
@@ -301,7 +315,7 @@ class Provider:
 
 def list_grants(conn) -> list[tuple]:
     return conn.execute(
-        """select g.id, coalesce(c.info->>'client_name', c.client_id), u.username, g.created_at, g.last_used_at
+        """select g.id, coalesce(c.info->>'client_name', c.client_id), u.username, g.created_at, g.last_used_at, g.scopes
            from oauth_grants g join oauth_clients c using (client_id) join users u on u.id = g.user_id order by g.id"""
     ).fetchall()
 
@@ -327,20 +341,35 @@ button.go{{background:#0a6;color:#fff;border-color:#0a6}} .err{{color:#c00}} .sm
 </style></head><body>{body}</body></html>"""
 
 
-def _form(req: str, client_name: str, redirect_host: str, error: str = "") -> str:
+def offers_write(requested: list[str] | None) -> bool:
+    """Write access is offered unless the app explicitly asked for read access only."""
+    return requested is None or WRITE_SCOPE in requested
+
+
+def _form(req: str, client_name: str, redirect_host: str, error: str = "", write: bool = False) -> str:
     err = f'<p class="err" role="alert">{html.escape(error)}</p>' if error else ""
+    if write:
+        what = (f"<p><strong>{html.escape(client_name)}</strong> asks for <strong>read and write</strong> access to your training data. "
+                "It can read your workouts, exercises, records and routines, and it can "
+                "<strong>create, change and delete your workouts and routines</strong> and add exercises. "
+                "You can choose read-only below instead.</p>")
+        buttons = ('<button class="go" name="action" value="approve">Sign in, read and write</button>'
+                   '<button name="action" value="approve_read">Sign in, read only</button>')
+    else:
+        what = (f"<p><strong>{html.escape(client_name)}</strong> asks for <strong>read-only</strong> access to your training data "
+                "(workouts, exercises, records, routines). It cannot change anything.</p>")
+        buttons = '<button class="go" name="action" value="approve">Sign in and approve</button>'
     return _PAGE.format(body=f"""
 <h1>Connect to personal-os</h1>
-<p><strong>{html.escape(client_name)}</strong> asks for <strong>read-only</strong> access to your training data
-(workouts, exercises, records, routines). It cannot change anything.</p>
+{what}
 <p class="small">After you approve, your browser returns to {html.escape(redirect_host)}.</p>
 {err}
 <form method="post" action="/oauth/consent" autocomplete="on">
 <input type="hidden" name="req" value="{html.escape(req)}">
 <label for="u">Username</label><input id="u" name="username" autocomplete="username" required maxlength="100">
 <label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required maxlength="1000">
-<div class="row"><button class="go" name="action" value="approve">Sign in and approve</button>
-<button name="action" value="deny" formnovalidate>Deny</button></div>
+<div class="row">{buttons}</div>
+<div class="row"><button name="action" value="deny" formnovalidate>Deny</button></div>
 </form>""")
 
 
@@ -378,12 +407,15 @@ def add_consent_routes(app: Any, provider: Provider, check_login, throttle, conn
         host = urlparse(p["params"]["redirect_uri"]).hostname or "the app"
         return (client.get("client_name") or "An application")[:100], host
 
+    def page(req: str, p: dict, error: str = "") -> str:
+        return _form(req, *describe(p), error=error, write=offers_write(p["params"].get("scopes")))
+
     @app.get("/oauth/consent", include_in_schema=False)
     async def consent_page(req: str = ""):
         p = await provider._run(provider.pending, req[:100]) if req else None
         if not p:
             return respond(*_message("This authorization request is unknown or has expired. Start again from the app."))
-        return respond(_form(req, *describe(p)))
+        return respond(page(req, p))
 
     @app.post("/oauth/consent", include_in_schema=False)
     async def consent_submit(request: Request, c=Depends(conn_dep)):
@@ -403,11 +435,13 @@ def add_consent_routes(app: Any, provider: Provider, check_login, throttle, conn
 
         key = f"{request.client.host if request.client else '?'}|{username.lower()}"
         if throttle.blocked(key):
-            return respond(_form(req, *describe(p), error="Too many attempts. Wait a few minutes."), 429)
+            return respond(page(req, p, "Too many attempts. Wait a few minutes."), 429)
         user_id = await provider._run(check_login, c, username, password)
         if user_id is None:
             throttle.fail(key)
-            return respond(_form(req, *describe(p), error="Wrong username or password."), 401)
+            return respond(page(req, p, "Wrong username or password."), 401)
         throttle.reset(key)
-        url = await provider._run(provider.finish, req, user_id)
+        # Write access only when the app asked for it and the user picked it; anything else is read-only.
+        write = action == "approve" and offers_write(p["params"].get("scopes"))
+        url = await provider._run(provider.finish, req, user_id, write)
         return respond(_continue(url)) if url else respond(*_message("This request has expired."))

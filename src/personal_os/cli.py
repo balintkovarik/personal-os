@@ -88,9 +88,10 @@ def cmd_connections(args) -> None:
         rows = oauth.list_grants(conn)
     if not rows:
         print("No Claude connections.")
-    for gid, client, user, created, used in rows:
-        print(f"{gid:>4}  {client:<24} user={user:<12} connected {created:%Y-%m-%d %H:%M} UTC  last used {used:%Y-%m-%d %H:%M} UTC" if used
-              else f"{gid:>4}  {client:<24} user={user:<12} connected {created:%Y-%m-%d %H:%M} UTC  never used")
+    for gid, client, user, created, used, scopes in rows:
+        access = "read+write" if oauth.WRITE_SCOPE in scopes.split() else "read-only"
+        when = f"last used {used:%Y-%m-%d %H:%M} UTC" if used else "never used"
+        print(f"{gid:>4}  {client:<24} user={user:<12} {access:<10} connected {created:%Y-%m-%d %H:%M} UTC  {when}")
 
 
 def cmd_revoke(args) -> None:

@@ -7,7 +7,7 @@ import {
   putWorkout, saveSettings, getSettings, transferExercise, updateWorkout,
 } from "../src/data/repo";
 import { applyChanges } from "../src/data/sync";
-import { addBlock, addSet, createWorkout } from "../src/domain/workout";
+import { addBlock, addSet, createWorkout, startRoutine } from "../src/domain/workout";
 
 let db: TrainingDB;
 beforeEach(async () => {
@@ -87,6 +87,34 @@ describe("repository", () => {
     expect(await db.workouts.get("w2")).toBeUndefined();
     await applyChanges([{ kind: "workout", id: "w1", deleted: true }], new Set(), db);
     expect(await db.workouts.get("w1")).toBeUndefined();
+  });
+
+  it("shows workouts and routines written by the MCP write tools (same shape as any synced record)", async () => {
+    // Exactly what POST /api/sync returns for records made by create_workouts / create_routines.
+    const exercise = { id: "squat", name: "Squat", category: "legs", type: "weight_reps", isBodyweight: false };
+    await applyChanges([
+      { kind: "exercise", id: "squat", deleted: false, data: exercise },
+      { kind: "workout", id: "mcp-1", deleted: false, data: {
+        id: "mcp-1", name: "Push", startedAt: "2026-03-02T08:00:00.000Z", endedAt: "2026-03-02T09:00:00.000Z", bodyweightKg: null,
+        blocks: [{ id: "mcp-1-b0", exerciseId: "squat", note: "belt", supersetId: "mcp-1-ss-a", sets: [
+          { id: "mcp-1-b0-s0", type: "warmup", weightKg: 60, reps: 8 }, { id: "mcp-1-b0-s1", type: "normal", weightKg: 100, reps: 5, rpe: 8 }] }],
+        updatedAt: "2026-12-18T10:00:00.000Z" } },
+      { kind: "routine", id: "mcp-r1", deleted: false, data: {
+        id: "mcp-r1", name: "Legs", targetMode: "latest", position: 0,
+        exercises: [{ id: "mcp-r1-e0", exerciseId: "squat", warmupSets: 1, sets: 3, note: "5x5" }], updatedAt: "2026-12-18T10:00:00.000Z" } },
+    ], new Set(), db);
+    const w = await db.workouts.get("mcp-1");
+    expect(w?.endedAt).toBe("2026-03-02T09:00:00.000Z");
+    expect(w?.blocks[0].sets).toHaveLength(2);
+    const r = await db.routines.get("mcp-r1");
+    const started = startRoutine(r!, [w!], new Date("2026-12-18T12:00:00Z"));
+    expect(started.blocks[0].exerciseId).toBe("squat");
+    const out = await exportFile(db);
+    expect(out.workouts.map((x) => x.id)).toContain("mcp-1");
+    expect(out.routines?.map((x) => x.id)).toContain("mcp-r1");
+    await applyChanges([{ kind: "workout", id: "mcp-1", deleted: true }, { kind: "routine", id: "mcp-r1", deleted: true }], new Set(), db);
+    expect(await db.workouts.get("mcp-1")).toBeUndefined();
+    expect(await db.routines.get("mcp-r1")).toBeUndefined();
   });
 
   it("rejects files that are not training exports", () => {
