@@ -15,7 +15,7 @@ What runs on the server: `docker compose --profile server` starts
 3. Log in as root once (with the SSH key), then:
 
    ```sh
-   apt update && apt upgrade -y && apt install -y sudo ufw unattended-upgrades age rclone git curl ca-certificates
+   apt update && apt upgrade -y && apt install -y sudo ufw unattended-upgrades cron rclone git curl ca-certificates
    adduser --disabled-password --gecos "" deploy && usermod -aG sudo deploy
    echo "deploy ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-deploy && chmod 440 /etc/sudoers.d/90-deploy
    mkdir -p /home/deploy/.ssh && cp ~/.ssh/authorized_keys /home/deploy/.ssh/ && chown -R deploy: /home/deploy/.ssh && chmod 700 /home/deploy/.ssh
