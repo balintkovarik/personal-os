@@ -380,3 +380,17 @@ def test_web_app_and_api_still_work_next_to_mcp(client):
     assert client.get("/api/health").json() == {"ok": True}
     assert client.get("/api/auth/me").status_code == 401
     assert "frame-ancestors 'none'" in client.get("/api/health").headers["content-security-policy"]
+
+
+def test_consent_form_accepts_same_origin_with_null_origin(client):
+    # Real browsers send "Origin: null" on same-origin form posts under Referrer-Policy: no-referrer.
+    info = register(client).json()
+    _, challenge = pkce()
+    consent = client.get(authorize_url(info, challenge), follow_redirects=False).headers["location"]
+    req = parse_qs(urlparse(consent).query)["req"][0]
+    data = {"req": req, "username": "me", "password": "nope", "action": "approve"}
+    same = client.post("/oauth/consent", data=data, headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"})
+    assert same.status_code != 403
+    cross = client.post("/oauth/consent", data=data, headers={"Origin": "null", "Sec-Fetch-Site": "cross-site"})
+    assert cross.status_code == 403
+    assert client.post("/oauth/consent", data=data, headers={"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}).status_code == 403

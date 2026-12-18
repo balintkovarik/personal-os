@@ -354,6 +354,20 @@ def _continue(url: str) -> str:
 <h1>Done</h1><p>Returning to the app. If nothing happens, <a id="continue" href="{safe}">continue</a>.</p>""")
 
 
+def _same_origin(request: Request) -> bool:
+    """True when a form post comes from this site's own consent page.
+
+    Browsers send "Origin: null" for same-origin form posts when the page's referrer policy is
+    no-referrer (our security headers set it), so Origin alone would refuse the real form. When the
+    browser sends Sec-Fetch-Site (all current ones do) it decides; otherwise fall back to Origin vs Host.
+    """
+    site = request.headers.get("sec-fetch-site")
+    if site is not None:
+        return site in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    return not origin or origin.split("://", 1)[-1] == request.headers.get("host")
+
+
 def add_consent_routes(app: Any, provider: Provider, check_login, throttle, conn_dep) -> None:
     """Register GET/POST /oauth/consent on the FastAPI app. check_login is auth.check_login."""
     def respond(content: str, status: int = 200) -> HTMLResponse:
@@ -373,8 +387,7 @@ def add_consent_routes(app: Any, provider: Provider, check_login, throttle, conn
 
     @app.post("/oauth/consent", include_in_schema=False)
     async def consent_submit(request: Request, c=Depends(conn_dep)):
-        origin = request.headers.get("origin")
-        if origin and origin.split("://", 1)[-1] != request.headers.get("host"):
+        if not _same_origin(request):
             return respond(*_message("Cross-origin request refused.", 403))
         if int(request.headers.get("content-length") or 0) > 8192:
             return respond(*_message("Request too large.", 413))
