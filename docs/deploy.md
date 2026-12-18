@@ -108,6 +108,14 @@ Running it again sets a new password and signs out every device.
    ```
 
    With `drive.file` rclone sees only files it created itself. Copy the token it prints, then on the server run `rclone config`: new remote named `gdrive`, type `drive`, scope `drive.file`, "Use web browser" = no, paste the token. Put the target in `.env` as `BACKUP_REMOTE=gdrive:personal-os-backups`. Other storage (B2, a Storage Box) works the same way.
+   **Or, without any cloud account:** let your Mac pull the encrypted backups. On the server, install `rsync`. On the Mac, create a backup-only key (`ssh-keygen -t ed25519 -N "" -f ~/.ssh/personal-os-backup`) and add its public key to `~/.ssh/authorized_keys` on the server with a read-only restriction:
+
+   ```
+   restrict,command="rrsync -ro /var/backups/personal-os" ssh-ed25519 AAAA… mac-backup-pull
+   ```
+
+   That key can only read the backup folder, and the backups are encrypted anyway. [scripts/pull-backups.sh](../scripts/pull-backups.sh) does the copying (`POS_SERVER=deploy@<domain>`); run it daily with a launchd agent (`StartCalendarInterval`, plus `RunAtLoad`, so a sleeping Mac catches up when it wakes). Point `POS_BACKUP_DEST` at a Google Drive for desktop folder if you also want the copy in Drive.
+
 3. Create the backup folder once (`sudo mkdir -p /var/backups/personal-os && sudo chown deploy: /var/backups/personal-os`) and run `scripts/backup.sh` by hand. Then schedule it with `crontab -e`:
 
    ```
