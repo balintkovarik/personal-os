@@ -2,7 +2,9 @@
 // Warm-up sets and sets flagged for review never count towards records.
 import type { Exercise, ExerciseType, Workout, WorkoutSet } from "../data/types";
 
-export const isWorkingSet = (s: WorkoutSet) => s.type !== "warmup" && !s.needsReview;
+/** Sets copied from an earlier workout and not confirmed yet do not count for anything. */
+export const isConfirmed = (s: WorkoutSet) => !s.prefilled;
+export const isWorkingSet = (s: WorkoutSet) => s.type !== "warmup" && !s.needsReview && isConfirmed(s);
 
 /** Most recent bodyweight logged on or before a date, if any. */
 export function bodyweightAt(workouts: Workout[], iso: string): number | null {
@@ -45,13 +47,13 @@ export function workoutVolume(w: Workout, exercises: Map<string, Exercise>, body
   for (const b of w.blocks) {
     const ex = exercises.get(b.exerciseId);
     if (!ex) continue;
-    for (const s of b.sets) if (s.type !== "warmup") v += setVolume(s, ex, bodyweight);
+    for (const s of b.sets) if (s.type !== "warmup" && isConfirmed(s)) v += setVolume(s, ex, bodyweight);
   }
   return v;
 }
 
 export function workoutSetCount(w: Workout): number {
-  return w.blocks.reduce((n, b) => n + b.sets.filter((s) => s.type !== "warmup").length, 0);
+  return w.blocks.reduce((n, b) => n + b.sets.filter((s) => s.type !== "warmup" && isConfirmed(s)).length, 0);
 }
 
 // --- Per-exercise history -------------------------------------------------------

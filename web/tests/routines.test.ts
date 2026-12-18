@@ -76,3 +76,17 @@ describe("prefilled sets", () => {
     expect(ops.addSet(w, w.blocks[0].id, { weightKg: 100, reps: 3 }).blocks[0].sets.at(-1)?.prefilled).toBeUndefined();
   });
 });
+
+describe("finishing a workout", () => {
+  const prior = wo("prior", "2026-01-01T10:00:00Z", "r1", [set(40, 10, "warmup"), set(100, 3), set(100, 3)]);
+  it("keeps only the confirmed sets and drops exercises left empty", () => {
+    const w = ops.startRoutine(routine, [prior], new Date("2026-01-05T10:00:00Z"));
+    const b = w.blocks[0];
+    const confirmed = ops.updateSet(w, b.id, b.sets[1].id, { reps: 4, prefilled: undefined });
+    const done = ops.finishWorkout(confirmed, new Date("2026-01-05T11:00:00Z"));
+    expect(done.blocks[0].sets.map((s) => s.reps)).toEqual([4]);
+    expect(done.endedAt).toBe("2026-01-05T11:00:00.000Z");
+    const none = ops.finishWorkout(w);
+    expect(none.blocks).toEqual([]);
+  });
+});

@@ -82,8 +82,12 @@ export function copySet(w: Workout, blockId: string, setId: string, times = 1): 
   });
 }
 
+/** Ends the workout. Sets whose values were only copied from last time and never confirmed are dropped, and so are exercises left without sets. */
 export function finishWorkout(w: Workout, now = new Date()): Workout {
-  return touch({ ...w, endedAt: w.endedAt ?? now.toISOString() });
+  const blocks = w.blocks
+    .map((b) => (b.sets.some((s) => s.prefilled) ? { ...b, sets: b.sets.filter((s) => !s.prefilled) } : b))
+    .filter((b, i) => b.sets.length > 0 || w.blocks[i].sets.length === 0);
+  return touch({ ...w, blocks, endedAt: w.endedAt ?? now.toISOString() });
 }
 
 /**

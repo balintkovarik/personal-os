@@ -13,7 +13,7 @@ with clean as (
     from sets s
     join sessions se on se.id = s.session_id
     join exercises e on e.id = s.exercise_id
-    where not s.needs_review and s.set_type <> 'warmup' and s.weight_kg is not null and s.reps > 0
+    where not s.needs_review and not s.prefilled and s.set_type <> 'warmup' and s.weight_kg is not null and s.reps > 0
 ),
 heaviest as (
     select distinct on (exercise_id) exercise_id, exercise, category, is_bodyweight,

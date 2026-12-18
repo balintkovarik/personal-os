@@ -15,7 +15,7 @@ import psycopg
 from . import reports, store
 from .catalog import normalize_alias
 
-WORKING = "s.set_type <> 'warmup' and not s.needs_review"
+WORKING = "s.set_type <> 'warmup' and not s.needs_review and not s.prefilled"
 E1RM = "(s.weight_kg * (1 + s.reps / 30.0))"
 E1RM_OK = "s.reps between 1 and 10 and s.weight_kg > 0"
 PERIODS = {"week": "week", "month": "month"}
@@ -195,7 +195,8 @@ def exercise_history(conn, exercise: str, since, until, limit: int) -> dict:
     by_id = {sid: {"workout_id": uid, "date": iso(ts), "sets": []} for sid, uid, ts in sessions}
     for sid, typ, w, reps, rpe, dur, dist, review in conn.execute(
         """select s.session_id, s.set_type, s.weight_kg, s.reps, s.rpe, s.duration_s, s.distance_m, s.needs_review
-           from sets s where s.exercise_id = %s and s.session_id = any(%s) order by s.session_id, s.position""",
+           from sets s where s.exercise_id = %s and s.session_id = any(%s) and not s.prefilled
+           order by s.session_id, s.position""",
         (ex_id, list(by_id)),
     ):
         item = {"type": typ, "weight_kg": _f(w), "reps": reps}
