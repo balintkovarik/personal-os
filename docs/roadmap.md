@@ -39,7 +39,7 @@ Goal: a small, secure server in the EU that is yours, backed up, and ready to ho
 - [x] Server set up with Docker, a firewall and automatic security updates
 - [ ] Private access for admin tools (e.g. Tailscale); only the app and MCP endpoints are public
 - [x] Database running (Postgres)
-- [ ] Nightly encrypted backups to separate storage, and one test restore that actually works
+- [ ] Nightly encrypted backups to separate storage, and one test restore that actually works *(nightly encrypted backups run and the Mac pulls them; the test restore is still to do)*
 - [x] Secrets kept out of the repo
 
 **Public from day one:**
@@ -78,9 +78,9 @@ Goal: a fast logging app on your home screen that replaces RepCount in the gym. 
 - [x] Write down the must-haves before building (e.g. start session, pick exercise, log set, see last time's numbers, rest timer)
 - [x] Build it as a web app (PWA) served from your server, with a login only you can use
 - [x] Works offline in the gym; syncs when back online
-- [ ] Install via Safari: Share → Add to Home Screen
-- [ ] Log every workout in both apps for 2 weeks and note what annoys you
-- [ ] Fix the top annoyances, then stop using RepCount
+- [x] Install via Safari: Share → Add to Home Screen
+- [x] Log every workout in both apps for 2 weeks and note what annoys you
+- [x] Fix the top annoyances, then stop using RepCount
 
 **Done when:** logging a set takes 2 taps or fewer and you no longer open RepCount.
 
@@ -91,10 +91,10 @@ Goal: a fast logging app on your home screen that replaces RepCount in the gym. 
 Goal: you can ask Claude about your training in any chat, and log things by talking to it. Time: about a week.
 
 - [x] Decide the first tools Claude gets (e.g. read training history, weekly summary, log a set or a meal)
-- [ ] Reuse the MCP server template from the Business OS work where it fits
-- [ ] Public HTTPS endpoint with proper login, so claude.ai web and mobile can reach it
-- [ ] Start read-only; add write tools once reads feel reliable
-- [ ] Add it as a custom connector in Claude
+- [x] ~~Reuse the MCP server template from the Business OS work where it fits~~ *(skipped: built fresh on the official Python SDK)*
+- [x] Public HTTPS endpoint with proper login, so claude.ai web and mobile can reach it
+- [x] Start read-only; add write tools once reads feel reliable *(write tools are live; an existing connection must be reconnected with "read and write")*
+- [x] Add it as a custom connector in Claude
 - [ ] Test with real questions, e.g. "How has my squat moved in the last 6 months?"
 
 **Done when:** Claude answers training questions from your real data, on your phone.

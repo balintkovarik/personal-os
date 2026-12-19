@@ -19,7 +19,7 @@ A self-hosted personal operating system, starting with training data (lifting, r
 
 ## Status
 
-**Phases 2–3 done; the app and the MCP server run on the VPS over HTTPS with the training history moved across. Left: create the login, set up off-server backups, add the claude.ai connector, then use it for a couple of weeks.**
+**Phases 0, 2 and 3 done; Phase 4 live (read and write MCP over HTTPS); Phase 1 open items: private admin access (Tailscale), a tested restore. Next: real questions through Claude, then Phase 5 sources.**
 
 - Phase 2: training database, exercise list and a re-runnable RepCount importer; full history loaded and checked against RepCount
 - Phase 3: installable web app (PWA) in [web/](web/) covering RepCount's features:
