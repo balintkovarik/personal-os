@@ -39,7 +39,7 @@ Goal: a small, secure server in the EU that is yours, backed up, and ready to ho
 - [x] Server set up with Docker, a firewall and automatic security updates
 - [ ] Private access for admin tools (e.g. Tailscale); only the app and MCP endpoints are public
 - [x] Database running (Postgres)
-- [ ] Nightly encrypted backups to separate storage, and one test restore that actually works *(nightly encrypted backups run and the Mac pulls them; the test restore is still to do)*
+- [x] Nightly encrypted backups to separate storage, and one test restore that actually works *(restore tested on a fresh backup with the Mac key; still worth checking once that the password-manager key opens a backup too)*
 - [x] Secrets kept out of the repo
 
 **Public from day one:**

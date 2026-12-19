@@ -99,6 +99,7 @@ Running it again sets a new password and signs out every device.
 
 ## 4. Backups
 
+0. Backups can be encrypted to more than one key: put several public keys in `AGE_RECIPIENT`, separated by commas, and any one private key restores them. A good setup is one key in your password manager (disaster recovery) and one in a file on your Mac (`~/.config/personal-os/age-restore-key.txt`, mode 600) that you use for the regular restore test.
 1. **(by hand)** On your Mac, run `age-keygen -o age-key.txt` (use `age-keygen -pq` for a post-quantum key; that needs age 1.3 or newer, and Debian's packaged age is older, so install the release binary from github.com/FiloSottile/age on the server instead of `apt install age`). Store the private key in your password manager, then delete the file. Put the printed public key (`age1…`) in the server's `.env` as `AGE_RECIPIENT`.
 2. **(by hand, recommended)** Send backups off the server, e.g. to your personal Google Drive (use a personal account, not a company one). rclone cannot open a browser on the server, so authorise on your Mac:
 
