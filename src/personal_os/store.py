@@ -1,6 +1,6 @@
 """Records as the web app sees them, read from and written to Postgres.
 
-Kinds: category, exercise, workout, routine, settings. Each record has a text id and an
+Kinds: category, exercise, workout, routine, settings, runPlan, run. Each record has a text id and an
 updatedAt; writes keep whichever version is newer (last writer wins). Deletions are kept
 as tombstones (deleted_at) so every device learns about them.
 """
@@ -14,13 +14,21 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-KINDS = ("settings", "category", "exercise", "routine", "workout")
+KINDS = ("settings", "category", "exercise", "routine", "runPlan", "workout", "run")
 SET_TYPES = {"normal", "warmup", "drop", "failure"}
 EXERCISE_TYPES = {"weight_reps", "bodyweight_reps", "assisted_bodyweight", "reps_only", "duration", "distance_duration"}
 
 
 class Invalid(ValueError):
     """A record the server will not store; reported back to the client."""
+
+    code: str | None = None
+
+
+class Duplicate(Invalid):
+    """A run from a file that is already stored under another id."""
+
+    code = "duplicate"
 
 
 def iso(ts: datetime | None) -> str | None:
@@ -79,6 +87,8 @@ def cursor(conn: psycopg.Connection) -> int:
              (select coalesce(max(change_seq), 0) from exercises),
              (select coalesce(max(change_seq), 0) from sessions),
              (select coalesce(max(change_seq), 0) from routines),
+             (select coalesce(max(change_seq), 0) from run_plans),
+             (select coalesce(max(change_seq), 0) from runs),
              (select coalesce(max(change_seq), 0) from app_settings))"""
     ).fetchone()[0]
 
@@ -120,6 +130,14 @@ def changes_since(conn: psycopg.Connection, since: int, only: set[tuple[str, str
     ):
         out.append(_tomb("routine", uid) if deleted else {"kind": "routine", "id": uid, "deleted": False, "data": {**doc, "id": uid, "updatedAt": iso(updated)}})
 
+    for uid, doc, day, updated, deleted in conn.execute(
+        "select uid, doc, planned_date, updated_at, deleted_at from run_plans where change_seq > %s or uid = any(%s)", (since, pick("runPlan"))
+    ):
+        out.append(_tomb("runPlan", uid) if deleted else {"kind": "runPlan", "id": uid, "deleted": False, "data": _plan_data(uid, doc, updated)})
+
+    for row in conn.execute(_RUN_SELECT + " where change_seq > %s or uid = any(%s)", (since, pick("run"))):
+        out.append(_tomb("run", row[0]) if row[-1] else {"kind": "run", "id": row[0], "deleted": False, "data": _run_data(row)})
+
     sessions = conn.execute(
         """select id, uid, name, started_at, ended_at, bodyweight_kg, notes, routine_uid, updated_at, deleted_at
            from sessions where change_seq > %s or uid = any(%s) order by started_at""",
@@ -145,6 +163,32 @@ def read_routines(conn: psycopg.Connection) -> list[dict]:
         {**doc, "id": uid, "updatedAt": iso(updated)}
         for uid, doc, updated in conn.execute("select uid, doc, updated_at from routines where deleted_at is null order by position, name")
     ]
+
+
+def _plan_data(uid: str, doc: dict, updated: datetime) -> dict:
+    return {**doc, "id": uid, "updatedAt": iso(updated)}
+
+
+_RUN_SELECT = """select uid, name, started_at, distance_m, duration_s, elapsed_s, avg_hr, max_hr, elevation_gain_m, laps, plan_uid,
+                        source, external_id, notes, updated_at, deleted_at from runs"""
+
+
+def _run_data(row: tuple) -> dict:
+    uid, name, started, dist, moving, elapsed, avg, mx, gain, laps, plan, source, ext, notes, updated, _ = row
+    return {"id": uid, "startedAt": iso(started), "distanceM": _num(dist), "source": source, "updatedAt": iso(updated),
+            **_compact({"name": name, "movingS": moving, "elapsedS": elapsed, "avgHr": avg, "maxHr": mx, "elevationGainM": _num(gain),
+                        "laps": laps, "planId": plan, "externalId": ext, "notes": notes})}
+
+
+def read_run_plans(conn: psycopg.Connection) -> list[dict]:
+    """Live run plans in app shape, by planned date (undated templates last), then name."""
+    return [_plan_data(u, d, up) for u, d, up in conn.execute(
+        "select uid, doc, updated_at from run_plans where deleted_at is null order by planned_date nulls last, name")]
+
+
+def read_runs(conn: psycopg.Connection) -> list[dict]:
+    """Live runs in app shape, newest first."""
+    return [_run_data(r) for r in conn.execute(_RUN_SELECT + " where deleted_at is null order by started_at desc")]
 
 
 def _tomb(kind: str, id_: str) -> dict:
@@ -192,7 +236,9 @@ _TABLES = {
     "category": ("categories", "id"),
     "exercise": ("exercises", "slug"),
     "routine": ("routines", "uid"),
+    "runPlan": ("run_plans", "uid"),
     "workout": ("sessions", "uid"),
+    "run": ("runs", "uid"),
 }
 
 
@@ -221,7 +267,7 @@ def apply_change(conn: psycopg.Connection, change: dict) -> str:
     if current and current[1] > updated:
         return "stale"
     {"settings": _put_settings, "category": _put_category, "exercise": _put_exercise,
-     "routine": _put_routine, "workout": _put_workout}[kind](conn, id_, data, updated)
+     "routine": _put_routine, "runPlan": _put_run_plan, "workout": _put_workout, "run": _put_run}[kind](conn, id_, data, updated)
     return "applied"
 
 
@@ -294,6 +340,42 @@ def _put_routine(conn, id_, data, updated):
            on conflict (uid) do update set name = excluded.name, position = excluded.position, doc = excluded.doc,
                updated_at = excluded.updated_at, deleted_at = null""",
         (id_, name, _opt_num(data, "position", -1e6, 1e6, integer=True) or 0, Jsonb(doc), updated),
+    )
+
+
+def _put_run_plan(conn, id_, data, updated):
+    from . import running
+
+    doc = running.validate_plan(data)
+    conn.execute(
+        """insert into run_plans (uid, name, kind, planned_date, doc, updated_at) values (%s, %s, %s, %s, %s, %s)
+           on conflict (uid) do update set name = excluded.name, kind = excluded.kind, planned_date = excluded.planned_date,
+               doc = excluded.doc, updated_at = excluded.updated_at, deleted_at = null""",
+        (id_, doc["name"], doc["kind"], doc.get("date"), Jsonb(doc), updated),
+    )
+
+
+def _put_run(conn, id_, data, updated):
+    from . import running
+
+    doc = running.validate_run(data)
+    ext = doc.get("externalId")
+    if ext:
+        other = conn.execute("select uid from runs where external_id = %s and uid <> %s and deleted_at is null", (ext, id_)).fetchone()
+        if other:
+            raise Duplicate(f"a run from this file already exists ({other[0]})")
+    conn.execute(
+        """insert into runs (uid, name, started_at, distance_m, duration_s, elapsed_s, avg_hr, max_hr, elevation_gain_m, laps,
+                             plan_uid, source, external_id, notes, updated_at)
+           values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+           on conflict (uid) do update set name = excluded.name, started_at = excluded.started_at, distance_m = excluded.distance_m,
+               duration_s = excluded.duration_s, elapsed_s = excluded.elapsed_s, avg_hr = excluded.avg_hr, max_hr = excluded.max_hr,
+               elevation_gain_m = excluded.elevation_gain_m, laps = excluded.laps, plan_uid = excluded.plan_uid,
+               source = excluded.source, external_id = excluded.external_id, notes = excluded.notes,
+               updated_at = excluded.updated_at, deleted_at = null""",
+        (id_, doc.get("name"), parse_ts(doc["startedAt"], "startedAt"), doc["distanceM"], doc.get("movingS"), doc.get("elapsedS"), doc.get("avgHr"),
+         doc.get("maxHr"), doc.get("elevationGainM"), Jsonb(doc["laps"]) if doc.get("laps") else None, doc.get("planId"),
+         doc["source"], ext, doc.get("notes"), updated),
     )
 
 
@@ -377,7 +459,8 @@ def apply_changes(conn: psycopg.Connection, changes: list) -> tuple[list[dict], 
                 if apply_change(conn, change) == "stale":
                     resend.add(key)
         except (Invalid, psycopg.errors.DataError, psycopg.errors.IntegrityError) as e:
-            problems.append({"kind": key[0], "id": key[1], "error": str(e).splitlines()[0][:300]})
+            problems.append({"kind": key[0], "id": key[1], "error": str(e).splitlines()[0][:300],
+                             **({"code": e.code} if getattr(e, "code", None) else {})})
             if isinstance(key[0], str) and isinstance(key[1], str):
                 resend.add(key)
     return problems, resend

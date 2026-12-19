@@ -24,7 +24,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 from urllib.parse import urlparse
 
-from .. import queries, writes
+from .. import queries, run_writes, writes
 from . import oauth
 
 MAX_BODY = 256 * 1024  # a batch of 25 workouts fits comfortably
@@ -94,13 +94,17 @@ def build(pool: ConnectionPool, public_url: str, extra_redirects: list[str]) -> 
     server = MCPServer(
         "personal-os",
         instructions=(
-            "One person's strength-training log: workouts, sets, exercises, personal records, routines and weekly/monthly "
-            "totals. All weights are in kg and all timestamps are UTC. Start with list_workouts, list_exercises or "
+            "One person's training log: strength workouts, sets, exercises, personal records, routines, weekly/monthly "
+            "totals, and running (run plans with steps, and recorded runs with plan-vs-actual). All weights are in kg, distances in "
+            "metres, paces in seconds per km and all timestamps are UTC; plan dates are local calendar dates. Start with list_workouts, list_exercises or "
             "get_training_summary; use the ids they return in the other tools. Exercises can be given by id or by name. "
             "The create_*, update_*, delete_* tools change the data and need write access (the user grants it when connecting). "
             "For any bulk upload: call the create tool with dry_run=true first, show the user the summary (dates, resolved "
             "exercise names, set counts) and only then repeat the call with dry_run=false. Never guess an exercise: when a "
-            "name is unknown or ambiguous, ask the user, and use create_exercise only if they want a new one."
+            "name is unknown or ambiguous, ask the user, and use create_exercise only if they want a new one. "
+            "The same rule holds for run plans: create_run_plans with dry_run=true, show the user a summary (dates, steps, paces), "
+            "write only after they agree. Runs come from file upload in the app; you can read them and attach or detach them to plans. "
+            "No GPS routes are stored."
         ),
         auth_server_provider=provider,
         auth=AuthSettings(
@@ -334,6 +338,101 @@ def build(pool: ConnectionPool, public_url: str, extra_redirects: list[str]) -> 
         name as unknown and the user confirmed they want a new exercise (never to work around an ambiguous name: pick the right
         existing one instead). It refuses names that already exist and lists similar existing exercises."""
         return await write(writes.create_exercise, name, category, type, unilateral, notes, dry_run)
+
+    # --- Running: plans and runs -----------------------------------------------------------------------
+
+    @server.tool(annotations=read_only)
+    async def list_run_plans(
+        since: Annotated[str | None, Field(max_length=10, description="Only plans dated on or after this local date, YYYY-MM-DD.")] = None,
+        until: Annotated[str | None, Field(max_length=10, description="Only plans dated on or before this local date, YYYY-MM-DD.")] = None,
+        kind: Annotated[Literal["easy", "long", "recovery", "intervals", "threshold", "sprints"] | None, Field(description="Only this type of run.")] = None,
+        templates_only: Annotated[bool, Field(description="Only undated template plans.")] = False,
+        limit: Limit = 30, offset: Offset = 0,
+    ) -> dict[str, Any]:
+        """List run plans (planned runs and undated templates) next to the strength routines, ordered by date. Each has its type, date,
+        steps in plain words (e.g. '6 x [400 m run at 4:20-4:30/km; 1:30 recovery]'), planned distance and duration, and the run
+        that completed it, if any. Use before planning new weeks so you do not duplicate or clash with existing plans."""
+        d = lambda v, n: run_writes.parse_day(v, n).date() if v else None  # noqa: E731
+        return await read(lambda c: run_writes.list_run_plans(c, d(since, "since"), d(until, "until"), kind, templates_only, limit, offset))
+
+    @server.tool(annotations=read_only)
+    async def get_run_plan(plan_id: Annotated[str, Field(min_length=1, max_length=200, description="A plan id from list_run_plans.")]) -> dict[str, Any]:
+        """One run plan in full: every step with its length and target (pace range, heart-rate zone, RPE or max effort), repeat blocks,
+        notes, planned totals and whether a run has completed it."""
+        return await read(run_writes.get_run_plan, plan_id)
+
+    @server.tool(annotations=read_only)
+    async def list_runs(
+        since: Since = None, until: Until = None,
+        plan_id: Annotated[str | None, Field(max_length=200, description="Only runs attached to this plan.")] = None,
+        unplanned_only: Annotated[bool, Field(description="Only runs not attached to any plan.")] = False,
+        limit: Limit = 20, offset: Offset = 0,
+    ) -> dict[str, Any]:
+        """List recorded runs, newest first: start (UTC), distance (m), moving and elapsed time (s), average pace (s per km), heart rate,
+        elevation gain, source (manual, fit, gpx, tcx) and the plan each is attached to. Summaries only: no GPS route is stored."""
+        return await read(lambda c: run_writes.list_runs(c, run_writes.parse_day(since, "since"), run_writes.parse_day(until, "until", end=True), plan_id, unplanned_only, limit, offset))
+
+    @server.tool(annotations=read_only)
+    async def get_run(run_id: Annotated[str, Field(min_length=1, max_length=200, description="A run id from list_runs.")]) -> dict[str, Any]:
+        """One run with its laps or splits and, when it is attached to a plan, the plan-vs-actual comparison: distance, time, pace and
+        heart rate against the plan (statuses on_target, faster, slower, shorter, longer, above, below), a per-step view when the laps line
+        up with the plan's steps, and a one-word headline. For an unplanned run it suggests the plan that fits (same local date, not done yet)."""
+        return await read(run_writes.get_run, run_id)
+
+    PlanId = Annotated[str, Field(min_length=1, max_length=200, description="A plan id from list_run_plans.")]
+    RunId = Annotated[str, Field(min_length=1, max_length=200, description="A run id from list_runs.")]
+
+    @server.tool(annotations=additive)
+    async def create_run_plans(
+        plans: Annotated[list[run_writes.RunPlanIn], Field(min_length=1, max_length=run_writes.MAX_PLANS_PER_CALL, description="1-25 run plans.")],
+        dry_run: DryRun = False, allow_duplicate: AllowDuplicate = False,
+    ) -> dict[str, Any]:
+        """Create run plans (detailed planned runs) that appear in the web app next to the strength routines. Requires write access.
+
+        WORKFLOW: (1) first call list_run_plans and list_runs to see what exists and how the user has been running; (2) build the plans;
+        (3) call this with dry_run=true and SHOW THE USER the summary (dates, each plan's steps, paces, planned distance); (4) only after
+        they agree, call again with dry_run=false. Send a `key` per plan so a retry never duplicates it. All-or-nothing: one bad plan
+        rejects everything. Up to 25 plans per call (send several calls for a long block).
+
+        A plan: name, kind (easy, long, recovery, intervals, threshold, sprints), optional date (local calendar date; omit for an undated
+        template), notes, and steps in running order. A step: type (warmup, run, recovery, rest, cooldown), exactly one of duration_s
+        (seconds) or distance_m (metres), and an optional target: pace (pace_fast_s_per_km and pace_slow_s_per_km, seconds per km; 4:20/km
+        is 260; the fast end is the smaller number; allowed 120-1200), hr (hr_zone 1-5, or hr_min_bpm and hr_max_bpm), rpe (1-10) or max
+        (all-out effort, e.g. sprints). Repeated work is a block {repeat: n, steps: [...]}, n 2-50, one level only, e.g. 6 x (400 m at
+        4:20/km + 90 s recovery). Examples: easy 6 km at 6:10-6:30/km is one run step of 6000 m with pace 370-390; intervals are warm-up
+        900 s, repeat 6 of [run 400 m pace 255-265, recovery 90 s], cool-down 600 s; sprints are repeat 8 of [run 60 m target max,
+        rest 90 s]. Use the user's actual paces and heart rates, not generic ones, and keep weekly load progression sensible."""
+        return await write(run_writes.create_run_plans, [p.model_dump() for p in plans], dry_run, allow_duplicate)
+
+    @server.tool(annotations=replacing)
+    async def update_run_plan(plan_id: PlanId, plan: run_writes.RunPlanBody, dry_run: DryRun = False) -> dict[str, Any]:
+        """Replace a run plan entirely with the given content. Requires write access. Send the COMPLETE new plan: call get_run_plan first,
+        apply the user's change and send everything. Use dry_run=true first and show the user the old and new summary. Runs attached to the
+        plan stay attached."""
+        return await write(run_writes.update_run_plan, plan_id, plan.model_dump(), dry_run)
+
+    @server.tool(annotations=removing)
+    async def delete_run_plan(plan_id: PlanId, confirm: Confirm = False) -> dict[str, Any]:
+        """Delete one run plan. Requires write access. Without confirm=true nothing happens and you get a description of what would be
+        deleted (runs attached to it keep their data and become unplanned): tell the user, and only after they agree call again with confirm=true."""
+        return await write(run_writes.delete_run_plan, plan_id, confirm)
+
+    @server.tool(annotations=replacing)
+    async def attach_run_to_plan(
+        run_id: RunId, plan_id: PlanId,
+        replace_existing: Annotated[bool, Field(description="Move the run from the plan it is linked to. Leave false unless the user asked for it: an existing link is never overwritten silently.")] = False,
+        allow_completed: Annotated[bool, Field(description="Attach even though another run already completed this plan.")] = False,
+        dry_run: DryRun = False,
+    ) -> dict[str, Any]:
+        """Link a recorded run to a planned run so plan-vs-actual works. Requires write access. get_run suggests the plan that fits an
+        unplanned run (same local date). Refuses when the run is already linked elsewhere or the plan is already done, unless the user
+        agreed to override (replace_existing / allow_completed)."""
+        return await write(run_writes.attach_run_to_plan, run_id, plan_id, replace_existing, allow_completed, dry_run)
+
+    @server.tool(annotations=replacing)
+    async def detach_run_from_plan(run_id: RunId, dry_run: DryRun = False) -> dict[str, Any]:
+        """Remove a run's link to its plan; the run keeps all its data and becomes an unplanned run. Requires write access."""
+        return await write(run_writes.detach_run_from_plan, run_id, dry_run)
 
     sub = server.streamable_http_app(
         json_response=True, stateless_http=True, max_request_body_size=MAX_BODY,

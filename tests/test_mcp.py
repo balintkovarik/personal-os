@@ -291,10 +291,11 @@ def test_pos_revoke_helpers(client, token):
 
 
 TOOLS = {"list_workouts", "get_workout", "list_exercises", "get_exercise_history", "get_exercise_progress",
-         "get_personal_records", "get_training_summary", "list_routines"}
+         "get_personal_records", "get_training_summary", "list_routines", "list_run_plans", "get_run_plan", "list_runs", "get_run"}
 
 
-WRITE_TOOLS = {"create_workouts", "update_workout", "delete_workout", "create_routines", "update_routine", "delete_routine", "create_exercise"}
+WRITE_TOOLS = {"create_workouts", "update_workout", "delete_workout", "create_routines", "update_routine", "delete_routine", "create_exercise",
+               "create_run_plans", "update_run_plan", "delete_run_plan", "attach_run_to_plan", "detach_run_from_plan"}
 
 
 def test_tool_list_marks_read_and_write_tools(client, token):

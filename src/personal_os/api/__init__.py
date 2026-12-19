@@ -19,7 +19,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
 
-from .. import store
+import base64
+import binascii
+from datetime import datetime
+
+from .. import run_writes, runfiles, running, store
 from ..config import REPO_ROOT, database_url
 from . import auth, mcp, oauth
 
@@ -35,6 +39,13 @@ class LoginBody(BaseModel):
 class SyncBody(BaseModel):
     since: int = Field(ge=0)
     changes: list[dict] = Field(default_factory=list, max_length=20000)
+
+
+class RunFileBody(BaseModel):
+    """A FIT, GPX or TCX file as base64 inside JSON, so the usual same-origin JSON rule covers uploads too."""
+
+    filename: str = Field(max_length=300)
+    data: str = Field(min_length=1, max_length=runfiles.MAX_BYTES * 4 // 3 + 16)
 
 
 def create_app(db_url: str | None = None, web_dist: Path | None = None, public_url: str | None = None) -> FastAPI:
@@ -143,6 +154,32 @@ def create_app(db_url: str | None = None, web_dist: Path | None = None, public_u
             cursor = store.cursor(c)
             changes = store.changes_since(c, body.since, resend)
         return {"cursor": cursor, "changes": changes, "problems": problems}
+
+    @app.post("/api/runs/parse")
+    def parse_run(body: RunFileBody, user=Depends(current_user), c=Depends(conn)):
+        """Read a run file and report what is in it. Nothing is stored: the app shows the summary and saves it
+        as an ordinary run record. Coordinates and the file are discarded (see runfiles.py)."""
+        try:
+            raw = base64.b64decode(body.data, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(400, "The file data is not valid base64") from None
+        if len(raw) > runfiles.MAX_BYTES:
+            raise HTTPException(413, f"The file is larger than {runfiles.MAX_BYTES // (1024 * 1024)} MB")
+        try:
+            run = runfiles.parse(body.filename, raw)
+        except runfiles.ParseError as e:
+            raise HTTPException(422, str(e)) from None
+        runs = store.read_runs(c)
+        plans = store.read_run_plans(c)
+        settings = run_writes._settings(c)
+        existing = next((r for r in runs if r.get("externalId") == run["externalId"]), None)
+        t = datetime.fromisoformat(run["startedAt"].replace("Z", "+00:00"))
+        similar = next((r for r in runs if abs((datetime.fromisoformat(r["startedAt"].replace("Z", "+00:00")) - t).total_seconds()) <= 120
+                        and abs(r["distanceM"] / run["distanceM"] - 1) <= 0.03), None)
+        linked = {r["planId"] for r in runs if r.get("planId")}
+        match = running.propose_plan(run, plans, linked, settings.get("timeZone"))
+        return {"run": run, "duplicateOf": existing["id"] if existing else None, "similarTo": similar["id"] if similar else None,
+                "match": match, "localDate": running.local_date(run["startedAt"], settings.get("timeZone"))}
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
     def api_404(rest: str):

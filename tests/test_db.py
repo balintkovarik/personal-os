@@ -96,8 +96,12 @@ def test_migration_groups_existing_sets_into_blocks():
         for pos, ex in enumerate(["a", "a", "b", "a"], start=1):
             c.execute("insert into sets (session_id, exercise_id, position, weight_kg, reps) "
                       "select %s, id, %s, 10, 5 from exercises where slug = %s", (sid, pos, ex))
+        c.execute("insert into runs (started_at, duration_s, distance_m, avg_hr, source) values (now(), 1800, 5000, 150, 'old')")
         c.commit()
-        assert migrate(c) == ["0002_app_sync", "0003_mcp_oauth", "0004_set_prefilled"]
+        assert migrate(c) == ["0002_app_sync", "0003_mcp_oauth", "0004_set_prefilled", "0005_run_plans"]
+        # A run stored before 0005 keeps its data and gets an app id.
+        rid, uid, dist, moving = c.execute("select id, uid, distance_m, duration_s from runs").fetchone()
+        assert (uid, float(dist), moving) == (f"db-run-{rid}", 5000.0, 1800)
         blocks = c.execute("select b.uid, b.position, e.slug, count(s.id) from blocks b join exercises e on e.id = b.exercise_id "
                            "join sets s on s.block_id = b.id group by 1, 2, 3 order by 2").fetchall()
         assert blocks == [(f"db-{sid}-0", 0, "a", 2), (f"db-{sid}-1", 1, "b", 1), (f"db-{sid}-2", 2, "a", 1)]
