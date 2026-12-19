@@ -1,10 +1,12 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Footprints, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useExercises, useNow, useRoutines, useWorkouts } from "../app/hooks";
+import { useExercises, useNow, useRoutines, useRunPlans, useRuns, useWorkouts } from "../app/hooks";
+import { useSettings } from "../app/settings";
 import { deleteWorkouts, loadDemo, putWorkout } from "../data/repo";
-import type { Exercise, Workout } from "../data/types";
+import type { Exercise, Run, RunPlan, Workout } from "../data/types";
 import { dayOfMonth, durationMinutes, formatClock, formatDuration, groupByMonth, weekdayShort, workoutSummary } from "../domain/format";
+import { describeItem, formatClockS, formatDistance, formatPace, formatPlanDate, localDate, runTime, todayLocal, actualPace } from "../domain/running";
 import { createWorkout, startRoutine } from "../domain/workout";
 import { Button, IconButton } from "../ui/controls";
 import { EmptyState, LargeTitle, List, ListRow, Page, SectionHeader, TopBar } from "../ui/layout";
@@ -18,6 +20,9 @@ export function LogPage() {
   const workouts = useWorkouts();
   const exercises = useExercises();
   const routines = useRoutines() ?? [];
+  const plans = useRunPlans() ?? [];
+  const runs = useRuns() ?? [];
+  const settings = useSettings();
   const navigate = useNavigate();
   const active = workouts?.find((w) => !w.endedAt);
   const [selecting, setSelecting] = useState(false);
@@ -52,11 +57,15 @@ export function LogPage() {
         )}
         end={
           <>
+            <IconButton icon={Footprints} label="Add run" onClick={() => navigate("/runs/new")} />
             <IconButton icon={CalendarDays} label="Calendar" onClick={() => setCalendar(true)} />
             <IconButton icon={Plus} label={active ? "Resume workout" : "Start workout"} tone="accent" onClick={onPlus} />
           </>
         } />
       <LargeTitle>Log</LargeTitle>
+
+      <RunsBlock plans={plans} runs={runs} tz={settings.timeZone} onOpenPlan={(id) => navigate(`/run-plan/${id}`)} onOpenRun={(id) => navigate(`/run/${id}`)}
+        onAddResult={(id) => navigate(`/runs/new?plan=${id}`)} />
 
       {selecting && (
         <div className={s.bulkBar}>
@@ -65,7 +74,7 @@ export function LogPage() {
         </div>
       )}
 
-      {workouts && workouts.length === 0 && (
+      {workouts && workouts.length === 0 && runs.length === 0 && (
         <EmptyState
           title="No workouts yet"
           action={
@@ -102,7 +111,8 @@ export function LogPage() {
           onCancel={() => setConfirm(false)}
           onConfirm={async () => { await deleteWorkouts([...selected]); setSelected(new Set()); setConfirm(false); setSelecting(false); }} />
       )}
-      {calendar && workouts && <CalendarSheet workouts={workouts} onClose={() => setCalendar(false)} onOpen={(id) => navigate(`/workout/${id}`)} />}
+      {calendar && workouts && <CalendarSheet workouts={workouts} runs={runs} plans={plans} tz={settings.timeZone} onClose={() => setCalendar(false)} onOpen={(id) => navigate(`/workout/${id}`)}
+        onOpenRun={(id) => navigate(`/run/${id}`)} onOpenPlan={(id) => navigate(`/run-plan/${id}`)} />}
       {starting && (
         <Sheet title="Start workout" onClose={() => setStarting(false)}>
           <Button block icon={Plus} onClick={startEmpty}>Empty workout</Button>
@@ -121,6 +131,44 @@ export function LogPage() {
 
       <TabBar above={active && <ResumeBar workout={active} onOpen={() => navigate(`/workout/${active.id}`)} />} />
     </Page>
+  );
+}
+
+/** Today's planned run (with its steps) and the latest runs. Shown only when there is something to show. */
+function RunsBlock({ plans, runs, tz, onOpenPlan, onOpenRun, onAddResult }: {
+  plans: RunPlan[]; runs: Run[]; tz?: string; onOpenPlan: (id: string) => void; onOpenRun: (id: string) => void; onAddResult: (id: string) => void;
+}) {
+  const today = todayLocal(tz);
+  const done = new Set(runs.filter((r) => r.planId).map((r) => r.planId!));
+  const planned = plans.filter((p) => p.date === today && !done.has(p.id));
+  const recent = runs.slice(0, 3);
+  if (!planned.length && !recent.length) return null;
+  return (
+    <div aria-label="Runs" role="group">
+      {planned.map((p) => (
+        <div key={p.id} className={s.runCard} data-testid="today-run">
+          <button type="button" className={s.runLink} onClick={() => onOpenPlan(p.id)}>
+            <Footprints className={s.runIcon} aria-hidden /> Today: {p.name}
+          </button>
+          <ul className={s.runSteps}>{p.steps.map((i, n) => <li key={n}>{describeItem(i)}</li>)}</ul>
+          <Button variant="tinted" size="sm" className={s.runAction} onClick={() => onAddResult(p.id)}>Add the result</Button>
+        </div>
+      ))}
+      {recent.length > 0 && <SectionHeader aside={`${runs.length}`}>Runs</SectionHeader>}
+      {recent.map((r) => <RunCard key={r.id} run={r} plan={plans.find((p) => p.id === r.planId)} tz={tz} onOpen={() => onOpenRun(r.id)} />)}
+    </div>
+  );
+}
+
+function RunCard({ run: r, plan, tz, onOpen }: { run: Run; plan?: RunPlan; tz?: string; onOpen: () => void }) {
+  const t = runTime(r), p = actualPace(r);
+  return (
+    <button type="button" className={s.runCard} onClick={onOpen}>
+      <span className={s.runTitle}><Footprints className={s.runIcon} aria-hidden /> {r.name || plan?.name || "Run"}</span>
+      <span className={s.runSub}>
+        {formatPlanDate(localDate(r.startedAt, tz))} · {formatDistance(r.distanceM)}{t ? ` · ${formatClockS(t)}` : ""}{p ? ` · ${formatPace(p)}/km` : ""}{plan ? "" : " · unplanned"}
+      </span>
+    </button>
   );
 }
 
@@ -161,21 +209,32 @@ function ResumeBar({ workout, onOpen }: { workout: Workout; onOpen: () => void }
   );
 }
 
-/** Month grid; days with a workout are marked, tapping one lists its workouts. */
-function CalendarSheet({ workouts, onOpen, onClose }: { workouts: Workout[]; onOpen: (id: string) => void; onClose: () => void }) {
+/** Month grid; days with a workout or a run are marked, planned runs have a dashed outline. Tapping a day lists them. */
+function CalendarSheet({ workouts, runs, plans, tz, onOpen, onOpenRun, onOpenPlan, onClose }: {
+  workouts: Workout[]; runs: Run[]; plans: RunPlan[]; tz?: string; onOpen: (id: string) => void; onOpenRun: (id: string) => void; onOpenPlan: (id: string) => void; onClose: () => void;
+}) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [day, setDay] = useState<string | null>(null);
+  // Runs and planned runs use calendar dates in the app time zone; both are keyed like the grid's days.
+  const keyOf = (ymd: string) => { const [y, m, d] = ymd.split("-").map(Number); return `${y}-${m - 1}-${d}`; };
+  const done = useMemo(() => new Set(runs.filter((r) => r.planId).map((r) => r.planId!)), [runs]);
   const byDay = useMemo(() => {
-    const m = new Map<string, Workout[]>();
-    for (const w of workouts) { const k = dayKey(new Date(w.startedAt)); m.set(k, [...(m.get(k) ?? []), w]); }
+    const m = new Map<string, { workouts: Workout[]; runs: Run[]; planned: RunPlan[] }>();
+    const at = (k: string) => { if (!m.has(k)) m.set(k, { workouts: [], runs: [], planned: [] }); return m.get(k)!; };
+    for (const w of workouts) at(dayKey(new Date(w.startedAt))).workouts.push(w);
+    for (const r of runs) at(keyOf(localDate(r.startedAt, tz))).runs.push(r);
+    for (const p of plans) if (p.date && !done.has(p.id)) at(keyOf(p.date)).planned.push(p);
     return m;
-  }, [workouts]);
+  }, [workouts, runs, plans, done, tz]);
   const first = new Date(month);
   first.setDate(1 - ((month.getDay() + 6) % 7));
   const days = Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i));
   const today = dayKey(new Date());
-  const inMonth = workouts.filter((w) => { const d = new Date(w.startedAt); return d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth(); }).length;
+  const inMonth = (d: Date) => d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth();
+  const nWorkouts = workouts.filter((w) => inMonth(new Date(w.startedAt))).length;
+  const nRuns = runs.filter((r) => { const [y, mo] = localDate(r.startedAt, tz).split("-").map(Number); return y === month.getFullYear() && mo - 1 === month.getMonth(); }).length;
   const shift = (n: number) => { setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1)); setDay(null); };
+  const selected = day ? byDay.get(day) : undefined;
   return (
     <Sheet title="Calendar" onClose={onClose}>
       <div className={s.calHead}>
@@ -187,20 +246,24 @@ function CalendarSheet({ workouts, onOpen, onClose }: { workouts: Workout[]; onO
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d} className={s.calWeekday}>{d}</span>)}
         {days.map((d) => {
           const k = dayKey(d);
-          const has = byDay.has(k);
-          const cls = [s.calDay, d.getMonth() !== month.getMonth() && s.calOutside, has && s.calHas, k === today && s.calToday, k === day && s.calSelected].filter(Boolean).join(" ");
+          const e = byDay.get(k);
+          const has = !!e && (e.workouts.length > 0 || e.runs.length > 0);
+          const cls = [s.calDay, d.getMonth() !== month.getMonth() && s.calOutside, has && s.calHas, e && e.planned.length > 0 && s.calPlanned, k === today && s.calToday, k === day && s.calSelected].filter(Boolean).join(" ");
+          const parts = [e?.workouts.length ? `${e.workouts.length} workout` : "", e?.runs.length ? `${e.runs.length} run` : "", e?.planned.length ? "planned run" : ""].filter(Boolean).join(", ");
           return (
-            <button key={k} type="button" className={cls} disabled={!has} onClick={() => setDay(k)}
-              aria-label={`${d.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}${has ? `, ${byDay.get(k)!.length} workout` : ""}`}>
+            <button key={k} type="button" className={cls} disabled={!e} onClick={() => setDay(k)}
+              aria-label={`${d.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}${parts ? `, ${parts}` : ""}`}>
               {d.getDate()}
             </button>
           );
         })}
       </div>
-      <p className={s.calSummary}>{inMonth} {inMonth === 1 ? "workout" : "workouts"} this month</p>
-      {day && byDay.get(day) && (
+      <p className={s.calSummary}>{nWorkouts} {nWorkouts === 1 ? "workout" : "workouts"} this month{nRuns > 0 ? ` · ${nRuns} ${nRuns === 1 ? "run" : "runs"}` : ""}</p>
+      {selected && (
         <List>
-          {byDay.get(day)!.map((w) => <ListRow key={w.id} label={w.name} sub={formatDuration(durationMinutes(w))} chevron onClick={() => onOpen(w.id)} />)}
+          {selected.workouts.map((w) => <ListRow key={w.id} label={w.name} sub={formatDuration(durationMinutes(w))} chevron onClick={() => onOpen(w.id)} />)}
+          {selected.runs.map((r) => <ListRow key={r.id} icon={Footprints} label={r.name || "Run"} sub={`${formatDistance(r.distanceM)}${runTime(r) ? ` · ${formatClockS(runTime(r)!)}` : ""}`} chevron onClick={() => onOpenRun(r.id)} />)}
+          {selected.planned.map((p) => <ListRow key={p.id} icon={Footprints} label={p.name} sub="Planned run" chevron onClick={() => onOpenPlan(p.id)} />)}
         </List>
       )}
     </Sheet>

@@ -20,6 +20,8 @@ def export_training(conn: psycopg.Connection) -> dict:
         "workouts": by_kind["workout"],
         "categories": by_kind["category"],
         "routines": sorted(by_kind["routine"], key=lambda r: r.get("position", 0)),
+        "runPlans": by_kind["runPlan"],
+        "runs": sorted(by_kind["run"], key=lambda r: r["startedAt"]),
         **({"settings": by_kind["settings"][0]} if by_kind["settings"] else {}),
     }
 

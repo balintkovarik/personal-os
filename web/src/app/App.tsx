@@ -9,6 +9,9 @@ import { ExercisesPage } from "../pages/exercise/ExercisesPage";
 import { LoginPage } from "../pages/LoginPage";
 import { LogPage } from "../pages/LogPage";
 import { ProfilePage } from "../pages/ProfilePage";
+import { RunNewPage } from "../pages/running/RunNewPage";
+import { RunPage } from "../pages/running/RunPage";
+import { RunPlanPage } from "../pages/running/RunPlanPage";
 import { RoutinePage } from "../pages/routines/RoutinePage";
 import { RoutinesPage } from "../pages/routines/RoutinesPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -34,6 +37,9 @@ export function App() {
           <Route path="/workout/:id" element={<WorkoutPage />} />
           <Route path="/routines" element={<RoutinesPage />} />
           <Route path="/routine/:id" element={<RoutinePage />} />
+          <Route path="/run-plan/:id" element={<RunPlanPage />} />
+          <Route path="/run/:id" element={<RunPage />} />
+          <Route path="/runs/new" element={<RunNewPage />} />
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/exercise/:id" element={<ExercisePage />} />
           <Route path="/exercises" element={<ExercisesPage />} />

@@ -26,6 +26,7 @@ Self-hosted personal OS. Roadmap and phases: docs/roadmap.md.
 
 - `pos serve` (src/personal_os/api/) serves the built web app and `/api`. Login is a session cookie; mutating calls must be JSON from the same origin.
 - The web app is offline-first: Dexie holds a full copy, every write in repo.ts queues a `pending` record, and data/sync.ts pushes and pulls through `POST /api/sync`. The server decides conflicts by `updatedAt` (last write wins), and deletions are tombstones.
+- Run plans (`runPlan`) and run results (`run`) sync like workouts: same handler, `updatedAt` last write wins, tombstones; plans are documents (like routines), runs extend the `runs` table (migration 0005). Run files (FIT/GPX/TCX) are parsed on the server (`POST /api/runs/parse`, JSON with base64, 5 MB cap, defusedxml) and only the summary and laps are kept: never store GPS coordinates or tracks. Details: docs/running.md.
 - Records coming from the RepCount import get ids like `db-<n>`. The importer skips workouts edited in the app.
 - MCP write tools (src/personal_os/writes.py) store records through `store.apply_change` under the same advisory lock (4242) as `/api/sync`; never add a parallel storage path. They need the `training:write` scope (granted by the user on the consent page; old connections stay read-only), validate everything first and write all-or-nothing, support `dry_run`, and never touch RepCount-imported workouts (`db-<n>`, source <> app).
 - Schema changes are new files in db/migrations/; never edit an applied one.

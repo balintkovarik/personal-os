@@ -407,11 +407,11 @@ def compare(plan: dict, run: dict, max_hr: int | None = None, threshold_hr: int 
     else:
         out["time"] = {"plannedS": pt, "actualS": actual_t, "status": "unknown"}
 
-    # Pace: only when every running step of the plan shares one pace range (easy, long, recovery, steady runs).
+    # Pace: only for steady plans, where every step is a running step sharing one pace range (easy, long, recovery runs).
     pace_targets = {(s["target"]["fastS"], s["target"]["slowS"]) for s in flat if s["type"] == "run" and s.get("target", {}).get("kind") == "pace"}
     run_steps = [s for s in flat if s["type"] == "run"]
     ap = actual_pace(run)
-    if len(pace_targets) == 1 and all(s.get("target", {}).get("kind") == "pace" for s in run_steps) and ap:
+    if len(pace_targets) == 1 and len(run_steps) == len(flat) and all(s.get("target", {}).get("kind") == "pace" for s in run_steps) and ap:
         fast, slow = next(iter(pace_targets))
         out["pace"] = {"plannedFastS": fast, "plannedSlowS": slow, "actualS": _r(ap),
                        "status": _pace_status(ap, {"fastS": fast, "slowS": slow})}

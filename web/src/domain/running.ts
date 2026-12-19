@@ -205,12 +205,12 @@ export function comparePlan(plan: RunPlan, run: Run, hr: Pick<Settings, "maxHr" 
     time = { ...time, diffPct: Math.round(d * 1000) / 10, status: Math.abs(d) <= TIME_TOL ? "on_target" : d > 0 ? "slower" : "faster" };
   }
 
-  // Pace: only when every running step shares one pace range.
+  // Pace: only for steady plans, where every step is a running step sharing one pace range.
   const runSteps = flat.filter((s) => s.type === "run");
   const ranges = new Set(runSteps.filter((s) => s.target?.kind === "pace").map((s) => { const t = s.target as { fastS: number; slowS: number }; return `${t.fastS}-${t.slowS}`; }));
   const ap = actualPace(run);
   let pace: Comparison["pace"] = { actualS: ap ? Math.round(ap) : undefined, status: "unknown" };
-  if (ranges.size === 1 && runSteps.every((s) => s.target?.kind === "pace") && ap) {
+  if (ranges.size === 1 && runSteps.length === flat.length && runSteps.every((s) => s.target?.kind === "pace") && ap) {
     const [fast, slow] = [...ranges][0].split("-").map(Number);
     pace = { plannedFastS: fast, plannedSlowS: slow, actualS: Math.round(ap), status: paceStatus(ap, fast, slow) };
   }
@@ -306,3 +306,27 @@ export function linkChoices(run: Pick<Run, "startedAt">, plans: RunPlan[], tz?: 
 }
 
 export const todayLocal = (tz?: string, now = new Date()) => localDate(now.toISOString(), tz);
+
+/** The UTC instant of a local date and time (HH:MM) in a time zone, as an ISO string. */
+export function zonedToUtc(date: string, time: string, tz?: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  const wanted = Date.UTC(y, m - 1, d, hh, mm);
+  const zone = validZone(tz);
+  const offset = (t: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(new Date(t));
+    const g = (k: string) => Number(parts.find((p) => p.type === k)!.value);
+    return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - t;
+  };
+  let t = wanted - offset(wanted);
+  t = wanted - offset(t);
+  return new Date(t).toISOString();
+}
+
+export const isValidTimeZone = (tz: string) => { try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return true; } catch { return false; } };
+
+/** "Tue 3 Mar" for a calendar date string (no time zone involved). */
+export function formatPlanDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}

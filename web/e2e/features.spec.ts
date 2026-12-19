@@ -10,7 +10,8 @@ test("routines: create, plan sets, start a workout prefilled from last time", as
   await demo(page);
   await page.getByRole("link", { name: "Routines" }).click();
   await expect(page.getByRole("button", { name: /Day A/ })).toBeVisible();
-  await page.getByRole("button", { name: "New routine" }).click();
+  await page.getByRole("button", { name: "New routine or run plan" }).click();
+  await page.getByRole("menuitem", { name: "New routine" }).click();
   await page.getByLabel("Routine name").fill("Push");
   await page.getByRole("button", { name: "Add Exercise" }).click();
   await page.getByRole("button", { name: "Bench Press", exact: true }).first().click();

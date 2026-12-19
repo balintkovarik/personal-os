@@ -60,3 +60,51 @@ test("a workout logged in the app reaches the server and another device", async 
   await signIn(page);
   await expect(page.getByRole("button", { name: /Server sync check/ })).toHaveCount(1);
 });
+
+test("a run file is read on the server, matched to its plan, saved once and compared", async ({ page }) => {
+  await signIn(page);
+  await expect(page.getByRole("heading", { name: "Log" })).toBeVisible();
+  // A plan for the day of the synthetic file (2026-03-03).
+  await page.goto("/routines");
+  await page.getByRole("button", { name: "New routine or run plan" }).click();
+  await page.getByRole("menuitem", { name: "New run plan" }).click();
+  await page.getByLabel("Plan name").fill("Upload check");
+  await page.getByLabel("Run type").selectOption("intervals");
+  await page.getByLabel("Planned date").fill("2026-03-03");
+
+  await page.goto("/runs/new");
+  await page.getByLabel("Run file").setInputFiles("../tests/fixtures/intervals.fit");
+  const found = page.getByTestId("found");
+  await expect(found).toContainText("4.4 km");
+  await expect(found).toContainText("10"); // laps
+  await expect(found).toContainText("FIT");
+  await expect(page.getByLabel("Plan for this run")).toContainText("Upload check");
+  await expect(page.getByLabel("Plan for this run")).toHaveValue(/.+/); // the proposed plan is selected
+  await page.getByRole("button", { name: "Save run" }).click();
+  await expect(page.getByText("Plan vs actual").first()).toBeVisible();
+  await expect(page.getByText("Only this summary is stored")).toBeVisible();
+
+  // The same file again is recognised and not saved twice.
+  await page.goto("/runs/new");
+  await page.getByLabel("Run file").setInputFiles("../tests/fixtures/intervals.fit");
+  await expect(page.getByText("already imported")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save run" })).toHaveCount(0);
+
+  // A broken file is refused with a message.
+  await page.getByLabel("Run file").setInputFiles("../tests/fixtures/truncated.fit");
+  await expect(page.getByRole("alert")).toContainText("damaged or cut off");
+
+  // The run reached the server, without any coordinates.
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Sync now" }).click();
+  await expect.poll(async () => {
+    const r = await page.request.post("/api/sync", { data: { since: 0, changes: [] } });
+    const { changes } = await r.json() as { changes: { kind: string; data?: Record<string, unknown> }[] };
+    const run = changes.find((c) => c.kind === "run");
+    return run ? JSON.stringify(run.data) : "";
+  }).toMatch(/"source":"fit"/);
+  const r = await page.request.post("/api/sync", { data: { since: 0, changes: [] } });
+  const { changes } = await r.json() as { changes: { kind: string }[] };
+  const text = JSON.stringify(changes.filter((c) => c.kind === "run" || c.kind === "runPlan"));
+  expect(text).not.toMatch(/12\.345|45\.678|"lat"|"lon"|latitude|longitude|position/);
+});

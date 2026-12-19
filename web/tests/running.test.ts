@@ -37,6 +37,18 @@ describe("formatting", () => {
   });
 });
 
+describe("time zones", () => {
+  it("turns a local date and time into UTC, including daylight saving", () => {
+    expect(r.zonedToUtc("2026-03-03", "08:00", "Europe/Budapest")).toBe("2026-03-03T07:00:00.000Z");
+    expect(r.zonedToUtc("2026-07-03", "08:00", "Europe/Budapest")).toBe("2026-07-03T06:00:00.000Z");
+    expect(r.zonedToUtc("2026-03-03", "08:00", "UTC")).toBe("2026-03-03T08:00:00.000Z");
+    expect(r.zonedToUtc("2026-03-04", "00:30", undefined)).toBe("2026-03-03T23:30:00.000Z");
+    expect(r.isValidTimeZone("Europe/Budapest")).toBe(true);
+    expect(r.isValidTimeZone("Nope/Zone")).toBe(false);
+    expect(r.formatPlanDate("2026-03-03")).toBe("Tue 3 Mar");
+  });
+});
+
 describe("plans", () => {
   it("totals use the middle of a pace range", () => {
     expect(r.plannedTotals(EASY.steps)).toEqual({ distanceM: 6000, durationS: 2280 });

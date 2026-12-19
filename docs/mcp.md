@@ -70,6 +70,30 @@ Example prompts:
 - **Routines hold no rep or weight targets** in the app (it prefills from your latest workout), so a routine carries exercises, planned sets, warm-up sets, notes and the "latest / by routine" mode. Claude puts targets such as "5x5 at 80 kg" in the exercise note.
 - **Rate limits.** Write calls count against the 60 calls per minute limit and also have their own limit of 10 write calls per minute per connection.
 
+## Running tools
+
+Run plans (planned runs with steps) and runs (recorded results) are separate from strength workouts. Paces are seconds per km, distances metres, durations seconds; plan dates are local calendar dates, run times UTC. No GPS route is stored, so Claude never sees one. How it works and what the app does: [running.md](running.md).
+
+| Tool | Scope | What it does |
+|---|---|---|
+| `list_run_plans` | read | Plans by date (filters `since`, `until`, `kind`, `templates_only`), steps in plain words, planned totals, completing run |
+| `get_run_plan` | read | One plan in full |
+| `list_runs` | read | Recorded runs, newest first (filters: dates, `plan_id`, `unplanned_only`) |
+| `get_run` | read | One run with laps and, if attached, the plan-vs-actual comparison; for an unplanned run, the plan that fits |
+| `create_run_plans` | write | 1-25 plans per call, `dry_run`, `key` for idempotency, `allow_duplicate` |
+| `update_run_plan` | write | Replace a plan with a complete new version (`dry_run`) |
+| `delete_run_plan` | write | Needs `confirm: true`; runs attached to it become unplanned |
+| `attach_run_to_plan` / `detach_run_from_plan` | write | Link or unlink a run; an existing link is never replaced without `replace_existing: true`, a plan already done needs `allow_completed: true` |
+
+Limits: pace 2:00-20:00 per km, 1 m to 100 km or 1 s to 24 h per step, repeat 2-50 (one level, 12 steps per block), 30 top-level items, 400 steps once repeats are written out, 25 plans per call. Plans made here are stored through the same code as the app's sync and look identical.
+
+Example prompts:
+
+- "Plan me a 4 week half-marathon build with one interval, one threshold, one long and two easy runs a week, starting Monday 2 March. Look at my recent runs first, and show me a summary before saving."
+- "Add a 6 x 400 m session for Tuesday at 4:20/km with 90 s jog recoveries, 15 min warm-up and 10 min cool-down."
+- "How did Tuesday's intervals go compared to the plan?"
+- "Attach my run from this morning to the right plan." (Claude uses the suggestion from `get_run` and asks if it is unclear.)
+
 ## Revoke access
 
 On the server (or anywhere with `DATABASE_URL` set):

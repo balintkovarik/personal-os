@@ -105,7 +105,8 @@ Goal: you can ask Claude about your training in any chat, and log things by talk
 
 Goal: the rest of your training life flows in automatically or with very little effort. Time: a few weeks, one source at a time.
 
-- [ ] Running: pick the source you actually use (watch platform, Strava or Apple Health) and sync runs daily
+- [x] Running, phase A: detailed run plans next to the routines, results by FIT/GPX/TCX file upload or by hand, plan vs actual, MCP tools *(no watch connection needed; see docs/running.md)*
+- [ ] Running: pick the source you actually use (watch platform, Strava or Apple Health) and sync runs daily *(automatic sync is not built yet)*
 - [ ] Apple Health data: start with an iOS Shortcuts automation that sends data to your server; go native only if that isn't enough
 - [ ] Sleep and bodyweight: same route as running
 - [ ] Food: the lowest-friction option first (photo or one sentence → AI estimates macros → you confirm)
