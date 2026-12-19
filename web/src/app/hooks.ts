@@ -1,7 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "../data/db";
-import type { Category, Exercise, Routine, Workout } from "../data/types";
+import type { Category, Exercise, Routine, Run, RunPlan, Workout } from "../data/types";
 
 export function useExercises(): Map<string, Exercise> {
   const list = useLiveQuery(() => db.exercises.toArray(), [], []);
@@ -36,4 +36,17 @@ export function useNow(intervalMs: number, enabled = true): number {
     return () => clearInterval(t);
   }, [intervalMs, enabled]);
   return now;
+}
+
+/** Run plans by date (undated templates last). `undefined` while loading. */
+export function useRunPlans(): RunPlan[] | undefined {
+  return useLiveQuery(async () => {
+    const all = await db.runPlans.toArray();
+    return all.sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : a.name.localeCompare(b.name)));
+  }, []);
+}
+
+/** Runs, newest first. `undefined` while loading. */
+export function useRuns(): Run[] | undefined {
+  return useLiveQuery(() => db.runs.orderBy("startedAt").reverse().toArray(), []);
 }

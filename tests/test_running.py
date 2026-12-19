@@ -135,7 +135,7 @@ def test_compare_per_step_when_laps_line_up():
 def test_hr_zones_follow_max_hr_then_threshold():
     z2 = {"kind": "hr", "zone": 2}
     assert running.hr_bounds(z2, 190, None) == (114, 133)
-    assert running.hr_bounds(z2, None, 170) == (144, 153)
+    assert running.hr_bounds(z2, None, 170) == (145, 153)
     assert running.hr_bounds(z2, None, None) is None
     p = plan({"name": "z2", "kind": "easy", "steps": [step(distanceM=6000, target=z2)]})
     assert running.compare(p, {**RUN, "avgHr": 125}, 190)["hr"]["status"] == "on_target"

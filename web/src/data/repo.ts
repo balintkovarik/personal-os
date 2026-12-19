@@ -11,6 +11,8 @@ import {
   type ExportFile,
   type RecordKind,
   type Routine,
+  type Run,
+  type RunPlan,
   type Settings,
   type Workout,
 } from "./types";
@@ -25,7 +27,7 @@ async function mark(database: TrainingDB, kind: RecordKind, id: string, deleted 
   await database.pending.put({ key: `${kind}:${id}`, kind, id, deleted, at: nowIso() });
 }
 
-const allTables = (d: TrainingDB) => [d.exercises, d.workouts, d.categories, d.routines, d.meta, d.pending];
+const allTables = (d: TrainingDB) => [d.exercises, d.workouts, d.categories, d.routines, d.runPlans, d.runs, d.meta, d.pending];
 
 // --- Workouts -----------------------------------------------------------------
 
@@ -221,6 +223,74 @@ export async function reorderRoutines(ids: string[], database: TrainingDB = db) 
   });
 }
 
+// --- Run plans and runs ---------------------------------------------------------
+
+export async function putRunPlan(p: RunPlan, database: TrainingDB = db) {
+  await database.transaction("rw", database.runPlans, database.pending, async () => {
+    await database.runPlans.put({ ...p, updatedAt: nowIso() });
+    await mark(database, "runPlan", p.id);
+  });
+}
+
+export async function updateRunPlan(id: string, fn: (p: RunPlan) => RunPlan, database: TrainingDB = db) {
+  await database.transaction("rw", database.runPlans, database.pending, async () => {
+    const p = await database.runPlans.get(id);
+    if (!p) return;
+    await database.runPlans.put({ ...fn(p), updatedAt: nowIso() });
+    await mark(database, "runPlan", id);
+  });
+}
+
+/** Delete a plan. Runs linked to it keep their data and become unplanned runs. */
+export async function deleteRunPlan(id: string, database: TrainingDB = db) {
+  await database.transaction("rw", database.runPlans, database.runs, database.pending, async () => {
+    for (const r of await database.runs.where("planId").equals(id).toArray()) {
+      const { planId: _gone, ...rest } = r;
+      await database.runs.put({ ...rest, updatedAt: nowIso() });
+      await mark(database, "run", r.id);
+    }
+    await database.runPlans.delete(id);
+    await mark(database, "runPlan", id, true);
+  });
+}
+
+/** A run that came from this file, if one is already saved (importing a file twice must not make a second run). */
+export async function runFromFile(externalId: string, database: TrainingDB = db) {
+  return database.runs.where("externalId").equals(externalId).first();
+}
+
+export async function putRun(r: Run, database: TrainingDB = db): Promise<"saved" | "duplicate"> {
+  return database.transaction("rw", database.runs, database.pending, async () => {
+    if (r.externalId) {
+      const same = await database.runs.where("externalId").equals(r.externalId).first();
+      if (same && same.id !== r.id) return "duplicate" as const;
+    }
+    await database.runs.put({ ...r, updatedAt: nowIso() });
+    await mark(database, "run", r.id);
+    return "saved" as const;
+  });
+}
+
+export async function deleteRun(id: string, database: TrainingDB = db) {
+  await database.transaction("rw", database.runs, database.pending, async () => {
+    await database.runs.delete(id);
+    await mark(database, "run", id, true);
+  });
+}
+
+/** Link a run to a plan, or detach it (planId null). An existing link is only replaced when `replace` is set. */
+export async function linkRun(runId: string, planId: string | null, replace = false, database: TrainingDB = db): Promise<"linked" | "already-linked"> {
+  return database.transaction("rw", database.runs, database.pending, async () => {
+    const r = await database.runs.get(runId);
+    if (!r) return "linked" as const;
+    if (planId && r.planId && r.planId !== planId && !replace) return "already-linked" as const;
+    const { planId: _old, ...rest } = r;
+    await database.runs.put({ ...rest, ...(planId ? { planId } : {}), updatedAt: nowIso() });
+    await mark(database, "run", runId);
+    return "linked" as const;
+  });
+}
+
 // --- Settings -----------------------------------------------------------------
 
 export async function getSettings(database: TrainingDB = db): Promise<Settings> {
@@ -270,13 +340,17 @@ export async function importFile(file: ExportFile, database: TrainingDB = db, qu
     await database.categories.bulkPut(cats);
     if (file.routines) await database.routines.bulkPut(file.routines);
     if (file.settings) await database.meta.put({ key: "settings", value: file.settings });
+    if (file.runPlans) await database.runPlans.bulkPut(file.runPlans);
+    if (file.runs) await database.runs.bulkPut(file.runs);
     if (!queue) return;
+    for (const p of file.runPlans ?? []) await mark(database, "runPlan", p.id);
+    for (const r of file.runs ?? []) await mark(database, "run", r.id);
     for (const e of exercises) await mark(database, "exercise", e.id);
     for (const w of file.workouts) await mark(database, "workout", w.id);
     for (const c of cats) await mark(database, "category", c.id);
     for (const r of file.routines ?? []) await mark(database, "routine", r.id);
   });
-  return { exercises: file.exercises.length, workouts: file.workouts.length, routines: file.routines?.length ?? 0 };
+  return { exercises: file.exercises.length, workouts: file.workouts.length, routines: file.routines?.length ?? 0, runPlans: file.runPlans?.length ?? 0, runs: file.runs?.length ?? 0 };
 }
 
 /** Made-up data for trying the app; it is never sent to a server. */
@@ -294,6 +368,8 @@ export async function exportFile(database: TrainingDB = db): Promise<ExportFile>
     workouts: await database.workouts.orderBy("startedAt").toArray(),
     categories: await database.categories.orderBy("position").toArray(),
     routines: await database.routines.orderBy("position").toArray(),
+    runPlans: await database.runPlans.toArray(),
+    runs: await database.runs.orderBy("startedAt").toArray(),
     settings: await getSettings(database),
   };
 }

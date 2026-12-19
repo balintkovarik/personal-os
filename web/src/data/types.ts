@@ -128,6 +128,11 @@ export interface Settings {
   autoRest: boolean;
   /** Step of the − / + keys on the weight keypad, in kg. */
   weightStepKg: number;
+  /** Calendar days (planned runs, matching) follow this IANA time zone. Default Europe/Budapest. */
+  timeZone?: string;
+  /** For heart-rate zones on run plans; optional. */
+  maxHr?: number;
+  thresholdHr?: number;
   updatedAt: string;
 }
 
@@ -143,7 +148,89 @@ export interface ExportFile {
   categories?: Category[];
   routines?: Routine[];
   settings?: Settings;
+  runPlans?: RunPlan[];
+  runs?: Run[];
 }
 
 /** Kinds of records that sync with the server. */
-export type RecordKind = "exercise" | "workout" | "category" | "routine" | "settings";
+export type RecordKind = "exercise" | "workout" | "category" | "routine" | "settings" | "runPlan" | "run";
+
+// --- Running ------------------------------------------------------------------------------
+// Metres, seconds, seconds per kilometre. Plan dates are local calendar dates (YYYY-MM-DD); timestamps UTC.
+// The server keeps the same shapes (src/personal_os/running.py). No coordinates are stored anywhere.
+
+export type PlanKind = "easy" | "long" | "recovery" | "intervals" | "threshold" | "sprints";
+export const PLAN_KINDS: { id: PlanKind; label: string }[] = [
+  { id: "easy", label: "Easy" }, { id: "long", label: "Long" }, { id: "recovery", label: "Recovery" },
+  { id: "intervals", label: "Intervals" }, { id: "threshold", label: "Threshold" }, { id: "sprints", label: "Sprints" },
+];
+
+export type StepType = "warmup" | "run" | "recovery" | "rest" | "cooldown";
+export const STEP_TYPES: { id: StepType; label: string }[] = [
+  { id: "warmup", label: "Warm-up" }, { id: "run", label: "Run" }, { id: "recovery", label: "Recovery" },
+  { id: "rest", label: "Rest" }, { id: "cooldown", label: "Cool-down" },
+];
+
+/** What to aim for. Pace is a range in seconds per km (fastS is the smaller number). */
+export type StepTarget =
+  | { kind: "pace"; fastS: number; slowS: number }
+  | { kind: "hr"; zone: number }
+  | { kind: "hr"; minBpm: number; maxBpm: number }
+  | { kind: "rpe"; value: number }
+  | { kind: "max" };
+
+/** One step; the length is a duration (seconds) or a distance (metres), never both. */
+export interface PlanStep {
+  type: StepType;
+  durationS?: number;
+  distanceM?: number;
+  target?: StepTarget;
+  note?: string;
+}
+
+/** Steps done several times in a row. One level only: a block holds plain steps. */
+export interface RepeatBlock {
+  repeat: number;
+  steps: PlanStep[];
+}
+
+export type PlanItem = PlanStep | RepeatBlock;
+
+export interface RunPlan {
+  id: string;
+  name: string;
+  kind: PlanKind;
+  /** Local calendar date; absent for an undated template. */
+  date?: string;
+  notes?: string;
+  steps: PlanItem[];
+  updatedAt: string;
+}
+
+export type RunSource = "manual" | "fit" | "gpx" | "tcx";
+
+export interface RunLap {
+  distanceM: number;
+  timeS: number;
+  avgHr?: number;
+}
+
+export interface Run {
+  id: string;
+  planId?: string;
+  name?: string;
+  startedAt: string;
+  distanceM: number;
+  /** Moving time; elapsedS includes stops. At least one of them is set. */
+  movingS?: number;
+  elapsedS?: number;
+  avgHr?: number;
+  maxHr?: number;
+  elevationGainM?: number;
+  laps?: RunLap[];
+  source: RunSource;
+  /** Hash of the imported file; the same file never makes a second run. */
+  externalId?: string;
+  notes?: string;
+  updatedAt: string;
+}

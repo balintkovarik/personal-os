@@ -17,6 +17,7 @@ No coordinates or tracks exist anywhere in these shapes.
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, datetime, timezone
 from statistics import mean, pstdev
@@ -41,15 +42,20 @@ MAX_LAPS = 500
 DEFAULT_TZ = "Europe/Budapest"
 
 
+def _r(x: float) -> int:
+    """Round half up, like the web app (Python's round() rounds halves to even)."""
+    return int(math.floor(x + 0.5))
+
+
 # --- Formatting --------------------------------------------------------------------------------
 
 def fmt_pace(s: float) -> str:
-    s = round(s)
+    s = _r(s)
     return f"{s // 60}:{s % 60:02d}"
 
 
 def fmt_dur(s: float) -> str:
-    s = round(s)
+    s = _r(s)
     h, rest = divmod(s, 3600)
     m, sec = divmod(rest, 60)
     if h:
@@ -312,7 +318,7 @@ def planned_totals(steps: list[dict]) -> dict:
                 dist += s["durationS"] / pace * 1000
             else:
                 complete_d = False
-    return {"durationS": round(dur) if complete_t else None, "distanceM": round(dist) if complete_d else None,
+    return {"durationS": _r(dur) if complete_t else None, "distanceM": _r(dist) if complete_d else None,
             "durationKnown": complete_t, "distanceKnown": complete_d,
             "estimated": True}
 
@@ -341,10 +347,10 @@ def hr_bounds(target: dict, max_hr: int | None, threshold_hr: int | None) -> tup
     z = target["zone"]
     if max_hr:
         edges = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
-        return round(max_hr * edges[z - 1]), round(max_hr * edges[z])
+        return _r(max_hr * edges[z - 1]), _r(max_hr * edges[z])
     if threshold_hr:
         edges = [0.65, 0.85, 0.90, 0.95, 1.00, 1.06]
-        return round(threshold_hr * edges[z - 1]), round(threshold_hr * edges[z])
+        return _r(threshold_hr * edges[z - 1]), _r(threshold_hr * edges[z])
     return None
 
 
@@ -407,10 +413,10 @@ def compare(plan: dict, run: dict, max_hr: int | None = None, threshold_hr: int 
     ap = actual_pace(run)
     if len(pace_targets) == 1 and all(s.get("target", {}).get("kind") == "pace" for s in run_steps) and ap:
         fast, slow = next(iter(pace_targets))
-        out["pace"] = {"plannedFastS": fast, "plannedSlowS": slow, "actualS": round(ap),
+        out["pace"] = {"plannedFastS": fast, "plannedSlowS": slow, "actualS": _r(ap),
                        "status": _pace_status(ap, {"fastS": fast, "slowS": slow})}
     else:
-        out["pace"] = {"actualS": round(ap) if ap else None, "status": "unknown"}
+        out["pace"] = {"actualS": _r(ap) if ap else None, "status": "unknown"}
 
     # Heart rate: a single heart-rate target shared by the running steps.
     hr_targets = [s["target"] for s in run_steps if s.get("target", {}).get("kind") == "hr"]

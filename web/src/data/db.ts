@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import { DEFAULT_CATEGORIES, type Category, type Exercise, type RecordKind, type Routine, type Workout } from "./types";
+import { DEFAULT_CATEGORIES, type Category, type Exercise, type RecordKind, type Routine, type Run, type RunPlan, type Workout } from "./types";
 
 /** A local change not yet sent to the server. `deleted` marks a removal. */
 export interface Pending {
@@ -20,6 +20,8 @@ export class TrainingDB extends Dexie {
   workouts!: EntityTable<Workout, "id">;
   categories!: EntityTable<Category, "id">;
   routines!: EntityTable<Routine, "id">;
+  runPlans!: EntityTable<RunPlan, "id">;
+  runs!: EntityTable<Run, "id">;
   meta!: EntityTable<Meta, "key">;
   pending!: EntityTable<Pending, "key">;
 
@@ -43,6 +45,17 @@ export class TrainingDB extends Dexie {
           if (!e.type) e.type = e.isBodyweight ? "bodyweight_reps" : "weight_reps";
         });
       });
+    // Version 3: run plans and run results. Existing tables are unchanged, so no data moves.
+    this.version(3).stores({
+      exercises: "id, name, category",
+      workouts: "id, startedAt, endedAt, routineId",
+      categories: "id, position",
+      routines: "id, position",
+      meta: "key",
+      pending: "key, kind",
+      runPlans: "id, date, kind",
+      runs: "id, startedAt, planId, externalId",
+    });
     this.on("populate", (tx) => {
       const now = new Date(0).toISOString();
       tx.table("categories").bulkAdd(DEFAULT_CATEGORIES.map((c, i) => ({ ...c, position: i, updatedAt: now })));

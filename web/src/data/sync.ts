@@ -91,21 +91,24 @@ async function readRecord(database: TrainingDB, p: Pending): Promise<Change> {
     case "workout": data = await database.workouts.get(p.id); break;
     case "category": data = await database.categories.get(p.id); break;
     case "routine": data = await database.routines.get(p.id); break;
+    case "runPlan": data = await database.runPlans.get(p.id); break;
+    case "run": data = await database.runs.get(p.id); break;
     case "settings": data = { ...DEFAULT_SETTINGS, ...((await database.meta.get("settings"))?.value as object) }; break;
   }
   return data ? { kind: p.kind, id: p.id, deleted: false, data } : { kind: p.kind, id: p.id, deleted: true };
 }
 
 // Order matters on the server: categories and exercises before the workouts that use them.
-const ORDER: RecordKind[] = ["settings", "category", "exercise", "routine", "workout"];
+const ORDER: RecordKind[] = ["settings", "category", "exercise", "routine", "runPlan", "workout", "run"];
 
 /** Apply changes from the server; records with newer unsent local edits are left alone. */
 export async function applyChanges(changes: Change[], skip: Set<string>, database: TrainingDB = db) {
-  await database.transaction("rw", [database.exercises, database.workouts, database.categories, database.routines, database.meta], async () => {
+  await database.transaction("rw", [database.exercises, database.workouts, database.categories, database.routines, database.runPlans, database.runs, database.meta], async () => {
     for (const c of changes) {
       if (skip.has(`${c.kind}:${c.id}`)) continue;
       const table = c.kind === "exercise" ? database.exercises : c.kind === "workout" ? database.workouts
-        : c.kind === "category" ? database.categories : c.kind === "routine" ? database.routines : null;
+        : c.kind === "category" ? database.categories : c.kind === "routine" ? database.routines
+        : c.kind === "runPlan" ? database.runPlans : c.kind === "run" ? database.runs : null;
       if (c.kind === "settings") {
         if (!c.deleted) await database.meta.put({ key: "settings", value: c.data });
         continue;
@@ -138,12 +141,16 @@ async function doSync(database: TrainingDB) {
     const r = await api("/sync", { method: "POST", body: JSON.stringify({ since, changes }) });
     if (r.status === 401) { set({ state: "signedOut", user: undefined }); return; }
     if (!r.ok) throw new Error(`Server answered ${r.status}`);
-    const body = (await r.json()) as { cursor: number; changes: Change[] };
+    const body = (await r.json()) as { cursor: number; changes: Change[]; problems?: { kind: RecordKind; id: string; code?: string }[] };
 
     // Records edited again while the request was running stay queued and are not overwritten.
     const after = await database.pending.toArray();
     const changedSince = new Set(after.filter((p) => sent.get(p.key) !== p.at).map((p) => p.key));
     await applyChanges(body.changes, changedSince, database);
+    // A run from a file the server already has under another id: drop the local copy, the server's is already here.
+    for (const p of body.problems ?? []) {
+      if (p.kind === "run" && p.code === "duplicate" && !changedSince.has(`run:${p.id}`)) await database.runs.delete(p.id);
+    }
     await database.transaction("rw", database.pending, database.meta, async () => {
       for (const p of after) if (sent.get(p.key) === p.at) await database.pending.delete(p.key);
       await database.meta.put({ key: "cursor", value: body.cursor });
